@@ -2,6 +2,10 @@
 
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\EmployeeController;
+use App\Http\Controllers\EmployeeImportController;
+use App\Http\Controllers\RolePermissionController;
+use App\Http\Controllers\AgencyController;
+use App\Http\Controllers\BranchController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 
 // Guest Routes - Login
@@ -65,8 +69,28 @@ Route::middleware('auth')->group(function () {
     Route::get('/employees/{id}/photo', [EmployeeController::class, 'photo'])
         ->name('employees.photo');
 
+    // Employee Import (must stay above the employees resource)
+    Route::middleware('permission:employees.import')->group(function () {
+        Route::get('/employees/import', [EmployeeImportController::class, 'index'])->name('employees.import');
+        Route::get('/employees/import/template', [EmployeeImportController::class, 'template'])->name('employees.import.template');
+        Route::post('/employees/import', [EmployeeImportController::class, 'store'])->name('employees.import.store');
+        Route::get('/employees/import/credentials', [EmployeeImportController::class, 'credentials'])->name('employees.import.credentials');
+    });
+
     // Employee Master
     Route::resource('employees', EmployeeController::class);
+
+    // Role Permissions (Super Admin / users holding permissions.assign)
+    Route::get('/role-permissions', [RolePermissionController::class, 'index'])
+        ->middleware('permission:permissions.assign')
+        ->name('role-permissions.index');
+    Route::put('/role-permissions/{role}', [RolePermissionController::class, 'update'])
+        ->middleware('permission:permissions.assign')
+        ->name('role-permissions.update');
+
+    // Agency & Branch (permissions are enforced inside the controllers)
+    Route::resource('agencies', AgencyController::class)->except(['show']);
+    Route::resource('branches', BranchController::class)->except(['show']);
 
     // Employee Login Creation
     Route::post(

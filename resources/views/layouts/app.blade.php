@@ -45,7 +45,8 @@
                 @endif
 
                 @if(auth()->user()->can('agencies.view') || auth()->user()->can('branches.view'))
-                <a href="#" class="menu-item">
+                <a href="{{ auth()->user()->can('agencies.view') ? route('agencies.index') : route('branches.index') }}"
+                    class="menu-item {{ request()->routeIs('agencies.*', 'branches.*') ? 'active' : '' }}">
                     <i class="bi bi-building"></i>
                     <span>Agency & Branch</span>
                 </a>
@@ -111,8 +112,16 @@
                 </a>
                 @endif
 
-                @can('settings.view')
+                @if(auth()->user()->canAny(['settings.view', 'permissions.assign']))
                 <div class="sidebar-label">SYSTEM</div>
+                @endif
+
+                @can('permissions.assign')
+                <a href="{{ route('role-permissions.index') }}"
+                    class="menu-item {{ request()->routeIs('role-permissions.*') ? 'active' : '' }}">
+                    <i class="bi bi-shield-lock"></i>
+                    <span>Roles & Permissions</span>
+                </a>
                 @endcan
 
                 @if(auth()->user()->can('settings.view'))
