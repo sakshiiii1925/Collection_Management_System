@@ -7,13 +7,19 @@ use App\Models\User;
 use Spatie\Permission\Models\Role;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+<<<<<<< HEAD
 use Illuminate\Support\Facades\Schema;
+=======
+>>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636
 use Illuminate\Validation\Rule;
 
 class EmployeeLoginController extends Controller
 {
+<<<<<<< HEAD
     public const LOGIN_ROLES = ['Manager', 'Branch Manager', 'Product Manager', 'TCO Manager', 'TCO', 'FOS', 'TEAM LEADER'];
 
+=======
+>>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636
     /**
      * Create login account for an existing employee.
      */
@@ -29,7 +35,19 @@ class EmployeeLoginController extends Controller
             'role' => [
                 'required',
                 'string',
+<<<<<<< HEAD
                 Rule::in(self::LOGIN_ROLES),
+=======
+                Rule::in([
+                    'Manager',
+                    'Branch Manager',
+                    'Product Manager',
+                    'TCO Manager',
+                    'TCO',
+                    'FOS',
+                    'TEAM LEADER',
+                ]),
+>>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636
             ],
             'password' => [
                 'required',
@@ -96,6 +114,7 @@ class EmployeeLoginController extends Controller
                 ->with('success', 'Employee login created successfully.');
         });
     }
+<<<<<<< HEAD
 
     /**
      * Edit an existing employee login: email, mobile, role, active flag and (optionally) password.
@@ -156,3 +175,6 @@ class EmployeeLoginController extends Controller
         return back()->with('success', 'Login updated for ' . $employee->name_as_per_aadhaar . ($passwordChanged ? ' (password changed).' : '.'));
     }
 }
+=======
+}
+>>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636

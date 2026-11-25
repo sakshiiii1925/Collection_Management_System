@@ -30,7 +30,11 @@ class EmployeeController extends Controller implements HasMiddleware
     public function index(Request $request)
     {
         $query = Employee::query()
+<<<<<<< HEAD
             ->with(['addresses', 'officeDetails', 'user.roles']);
+=======
+            ->with(['addresses', 'officeDetails', 'user']);
+>>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636
 
         // Employee search
         if ($request->filled('search')) {
@@ -79,7 +83,11 @@ class EmployeeController extends Controller implements HasMiddleware
                 'unique:employees,employee_id',
             ],
 
+<<<<<<< HEAD
             'product' => ['nullable', 'in:' . implode(',', \App\Models\EmployeeOfficeDetail::PRODUCTS)],
+=======
+            'product' => ['nullable', 'string', 'max:255'],
+>>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636
             'designation' => ['nullable', 'string', 'max:255'],
             'title' => ['nullable', 'string', 'max:10'],
 
@@ -97,7 +105,11 @@ class EmployeeController extends Controller implements HasMiddleware
             'date_of_joining' => ['nullable', 'date'],
             'date_of_birth' => ['nullable', 'date', 'before:today'],
 
+<<<<<<< HEAD
             'highest_education' => ['nullable', 'in:' . implode(',', \App\Models\EmployeeOfficeDetail::EDUCATIONS)],
+=======
+            'highest_education' => ['nullable', 'string', 'max:255'],
+>>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636
             'blood_group' => ['nullable', 'string', 'max:10'],
             'height' => ['nullable', 'numeric', 'min:0', 'max:300'],
             'weight' => ['nullable', 'numeric', 'min:0', 'max:500'],
@@ -132,7 +144,11 @@ class EmployeeController extends Controller implements HasMiddleware
             'present_pin_code' => ['nullable', 'string', 'max:10'],
 
             // Bank Details
+<<<<<<< HEAD
             'bank_name' => ['nullable', 'in:' . implode(',', \App\Models\EmployeeOfficeDetail::BANKS)],
+=======
+            'bank_name' => ['nullable', 'string', 'max:255'],
+>>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636
             'account_holder_name' => ['nullable', 'string', 'max:255'],
             'account_number' => ['nullable', 'string', 'max:100'],
             'ifsc_code' => ['nullable', 'string', 'max:11'],
@@ -163,6 +179,7 @@ class EmployeeController extends Controller implements HasMiddleware
             'reference2_mobile' => ['nullable', 'string', 'max:20'],
             'reference2_address' => ['nullable', 'string', 'max:2000'],
             // Office and Employment Details
+<<<<<<< HEAD
             'employee_type' => ['nullable', 'in:' . implode(',', \App\Models\EmployeeOfficeDetail::TYPES)],
             'pay_type' => ['nullable', 'in:' . implode(',', \App\Models\EmployeeOfficeDetail::PAY_TYPES)],
             'salary_commission' => ['nullable', 'string', 'max:100'],
@@ -175,6 +192,16 @@ class EmployeeController extends Controller implements HasMiddleware
             'branch_name' => ['nullable', 'in:' . implode(',', \App\Models\EmployeeOfficeDetail::BRANCHES)],
             'area_name' => ['nullable', 'in:' . implode(',', \App\Models\EmployeeOfficeDetail::AREAS)],
             'department' => ['nullable', 'in:' . implode(',', \App\Models\EmployeeOfficeDetail::DEPARTMENTS)],
+=======
+            'employee_type' => ['nullable', 'string', 'max:50'],
+            'salary' => ['nullable', 'numeric', 'min:0'],
+            'commission' => ['nullable', 'numeric', 'min:0'],
+
+            'firm_name' => ['nullable', 'string', 'max:255'],
+            'branch_name' => ['nullable', 'string', 'max:255'],
+            'area_name' => ['nullable', 'string', 'max:255'],
+            'department' => ['nullable', 'string', 'max:255'],
+>>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636
             'office_designation' => ['nullable', 'string', 'max:255'],
 
             'pf_number' => ['nullable', 'string', 'max:100'],
@@ -195,7 +222,11 @@ class EmployeeController extends Controller implements HasMiddleware
             ],
 
             'resignation_date' => ['nullable', 'date'],
+<<<<<<< HEAD
             'resignation_reason' => ['nullable', 'in:' . implode(',', \App\Models\EmployeeOfficeDetail::RESIGNATION_REASONS)],
+=======
+            'resignation_reason' => ['nullable', 'string', 'max:2000'],
+>>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636
 
             'dra_registration_date' => ['nullable', 'date'],
             'dra_training_date' => ['nullable', 'date'],
@@ -246,6 +277,7 @@ class EmployeeController extends Controller implements HasMiddleware
 
                     // Office Details
                     'employee_type',
+<<<<<<< HEAD
                     'pay_type',
                     'salary_commission',
                     'firm_name',
@@ -253,6 +285,11 @@ class EmployeeController extends Controller implements HasMiddleware
                     'team_leader_name',
                     'product_manager_name',
                     'telecaller_name',
+=======
+                    'salary',
+                    'commission',
+                    'firm_name',
+>>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636
                     'branch_name',
                     'area_name',
                     'department',
@@ -377,6 +414,7 @@ class EmployeeController extends Controller implements HasMiddleware
 
             $officeData = [
                 'employee_type' => $validated['employee_type'] ?? null,
+<<<<<<< HEAD
                 'pay_type' => $validated['pay_type'] ?? null,
                 'salary_commission' => $validated['salary_commission'] ?? null,
 
@@ -385,6 +423,12 @@ class EmployeeController extends Controller implements HasMiddleware
                 'team_leader_name' => $validated['team_leader_name'] ?? null,
                 'product_manager_name' => $validated['product_manager_name'] ?? null,
                 'telecaller_name' => $validated['telecaller_name'] ?? null,
+=======
+                'salary' => $validated['salary'] ?? null,
+                'commission' => $validated['commission'] ?? null,
+
+                'firm_name' => $validated['firm_name'] ?? null,
+>>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636
                 'branch_name' => $validated['branch_name'] ?? null,
                 'area_name' => $validated['area_name'] ?? null,
                 'department' => $validated['department'] ?? null,
@@ -572,6 +616,7 @@ class EmployeeController extends Controller implements HasMiddleware
             'reference2_address' => ['nullable', 'string', 'max:2000'],
 
             // Office Details
+<<<<<<< HEAD
             'employee_type' => ['nullable', 'in:' . implode(',', \App\Models\EmployeeOfficeDetail::TYPES)],
             'pay_type' => ['nullable', 'in:' . implode(',', \App\Models\EmployeeOfficeDetail::PAY_TYPES)],
             'salary_commission' => ['nullable', 'string', 'max:100'],
@@ -580,6 +625,12 @@ class EmployeeController extends Controller implements HasMiddleware
             'product_manager_name' => ['nullable', 'string', 'max:150'],
             'telecaller_name' => ['nullable', 'string', 'max:150'],
             'firm_name' => ['nullable', 'in:' . implode(',', \App\Models\EmployeeOfficeDetail::FIRMS)],
+=======
+            'employee_type' => ['nullable', 'string', 'max:50'],
+            'salary' => ['nullable', 'numeric', 'min:0'],
+            'commission' => ['nullable', 'numeric', 'min:0'],
+            'firm_name' => ['nullable', 'string', 'max:255'],
+>>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636
             'branch_name' => ['nullable', 'string', 'max:255'],
             'area_name' => ['nullable', 'string', 'max:255'],
             'department' => ['nullable', 'string', 'max:255'],
@@ -726,6 +777,7 @@ class EmployeeController extends Controller implements HasMiddleware
             // 7. Update Office Details
             $officeData = [
                 'employee_type' => $validated['employee_type'] ?? null,
+<<<<<<< HEAD
                 'pay_type' => $validated['pay_type'] ?? null,
                 'salary_commission' => $validated['salary_commission'] ?? null,
                 'firm_name' => $validated['firm_name'] ?? null,
@@ -733,6 +785,11 @@ class EmployeeController extends Controller implements HasMiddleware
                 'team_leader_name' => $validated['team_leader_name'] ?? null,
                 'product_manager_name' => $validated['product_manager_name'] ?? null,
                 'telecaller_name' => $validated['telecaller_name'] ?? null,
+=======
+                'salary' => $validated['salary'] ?? null,
+                'commission' => $validated['commission'] ?? null,
+                'firm_name' => $validated['firm_name'] ?? null,
+>>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636
                 'branch_name' => $validated['branch_name'] ?? null,
                 'area_name' => $validated['area_name'] ?? null,
                 'department' => $validated['department'] ?? null,
@@ -815,4 +872,8 @@ class EmployeeController extends Controller implements HasMiddleware
         ]);
     }
 
+<<<<<<< HEAD
 }
+=======
+}
+>>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636

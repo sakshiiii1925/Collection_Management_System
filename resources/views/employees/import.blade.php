@@ -9,6 +9,7 @@
     </div>
     @if($errors->any())<div class="alert alert-danger">@foreach($errors->all() as $error)<div>{{ $error }}</div>@endforeach</div>@endif
     <div class="card border-0 shadow-sm"><div class="card-body p-4">
+<<<<<<< HEAD
         <div class="d-flex flex-wrap gap-2 mb-3">
             <a href="{{ asset('assets/templates/employee_upload_template.xlsx') }}" class="btn btn-outline-primary"><i class="bi bi-file-earmark-excel me-1"></i> Download Excel Template (.xlsx)</a>
             <a href="{{ route('employees.import.template') }}" class="btn btn-outline-secondary"><i class="bi bi-download me-1"></i> Download CSV Template</a>
@@ -18,6 +19,10 @@
             <small><strong>Emp Type</strong> must be one of <code>BOS</code>, <code>FOS</code>, <code>TCO</code> or <code>TLD</code>. <strong>Status</strong> accepts ONROLL / Active or OFFROLL / Inactive. Dates as dd-mm-yyyy or mm-dd-yyyy (detected per file; real Excel date cells always work). Keep ID, mobile, Aadhaar and account columns formatted as Text in Excel. Rows with a problem are skipped and listed after the upload.</small>
         </div>
         <div class="alert alert-info"><strong>Login columns:</strong> Set <code>Create Login</code> to <code>yes</code> and enter a valid <code>Email</code> and <code>Role</code> to create login accounts during upload. Set it to <code>no</code> (or leave blank) to import the employee without login. Temporary passwords are generated automatically and can be downloaded once after import.</div>
+=======
+        <a href="{{ route('employees.import.template') }}" class="btn btn-outline-primary mb-3"><i class="bi bi-download me-1"></i> Download Excel Template (CSV)</a>
+        <div class="alert alert-info"><strong>Login columns:</strong> Set <code>create_login</code> to <code>yes</code> and enter a valid <code>role</code> to create login accounts during upload. Set it to <code>no</code> to import the employee without login. Temporary passwords are generated automatically and can be downloaded once after import.</div>
+>>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636
         <form method="POST" action="{{ route('employees.import.store') }}" enctype="multipart/form-data">
             @csrf
             <div class="mb-3"><label class="form-label fw-semibold">Employee Excel / CSV File</label><input type="file" name="employee_file" class="form-control" accept=".csv,.txt,.xlsx" required><small class="text-muted">Supported: .xlsx, .csv. Maximum size: 10 MB.</small></div>
@@ -26,4 +31,8 @@
         <hr><h6 class="fw-bold">Available Roles</h6><div class="d-flex flex-wrap gap-2">@foreach($roles as $role)<span class="badge bg-light text-dark border">{{ $role->name }}</span>@endforeach</div>
     </div></div>
 </div>
+<<<<<<< HEAD
 @endsection
+=======
+@endsection
+>>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636

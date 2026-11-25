@@ -99,6 +99,7 @@ Route::middleware('auth')->group(function () {
     )->middleware('permission:employee_logins.create')
      ->name('employee-logins.store');
 
+<<<<<<< HEAD
     // Employee Login Edit (email / mobile / role / active / password)
     Route::put(
         '/employees/{employeeId}/login',
@@ -107,3 +108,6 @@ Route::middleware('auth')->group(function () {
      ->name('employee-logins.update');
 
 });
+=======
+});
+>>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636

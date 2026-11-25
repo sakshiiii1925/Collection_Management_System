@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class EmployeeOfficeDetail extends Model
 {
+<<<<<<< HEAD
     /** Allowed employee types (BOS = Back Office Staff, FOS = Field Officer, TCO = Tele Caller, TLD = Team Leader). */
     public const TYPES = ['BOS', 'FOS', 'TCO', 'TLD'];
 
@@ -76,6 +77,14 @@ class EmployeeOfficeDetail extends Model
         'team_leader_name',
         'product_manager_name',
         'telecaller_name',
+=======
+    protected $fillable = [
+        'employee_id',
+        'employee_type',
+        'salary',
+        'commission',
+        'firm_name',
+>>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636
         'branch_name',
         'area_name',
         'department',
@@ -118,4 +127,8 @@ class EmployeeOfficeDetail extends Model
     {
         return $this->belongsTo(User::class, 'document_approved_by');
     }
+<<<<<<< HEAD
 }
+=======
+}
+>>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636

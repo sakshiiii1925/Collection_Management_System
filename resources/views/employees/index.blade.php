@@ -11,6 +11,7 @@
                 <p class="text-muted mb-0">Manage employee information and records</p>
             </div>
 
+<<<<<<< HEAD
             <div class="d-flex gap-2">
                 @can('employees.import')
                 <a href="{{ route('employees.import') }}" class="btn btn-outline-primary">
@@ -45,6 +46,15 @@
             </div>
         @endif
 
+=======
+            @can('employees.create')
+            <a href="{{ route('employees.create') }}" class="btn btn-primary">
+                <i class="bi bi-plus-lg me-1"></i> Add Employee
+            </a>
+            @endcan
+        </div>
+
+>>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636
         {{-- Success Message --}}
         @if(session('success'))
             <div class="alert alert-success alert-dismissible fade show">
@@ -268,6 +278,7 @@
 
                                                         @endif
 
+<<<<<<< HEAD
                                                         {{-- Edit Login Button --}}
                                                         @if(
                                                             $employee->user_id
@@ -281,6 +292,8 @@
                                                             </button>
                                                         @endif
 
+=======
+>>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636
                                                         {{-- View --}}
                                                         <a href="{{ route('employees.show', $employee->id) }}"
                                                             class="btn btn-sm btn-light border" title="View">
@@ -500,6 +513,7 @@
 
         @endforeach
 
+<<<<<<< HEAD
         {{-- Edit Login Modals: Outside the Table --}}
         @foreach($employees as $employee)
             @if(
@@ -560,6 +574,8 @@
             @endif
         @endforeach
 
+=======
+>>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636
     </div>
 
 @endsection
