@@ -1,0 +1,178 @@
+<?php
+
+namespace Database\Seeders;
+
+use Illuminate\Database\Seeder;
+use Spatie\Permission\Models\Role;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\PermissionRegistrar;
+
+class RolePermissionSeeder extends Seeder
+{
+    public function run(): void
+    {
+        app()[PermissionRegistrar::class]->forgetCachedPermissions();
+
+        $allPermissions = Permission::where('guard_name', 'web')->get();
+
+        $roles = [
+            'Super Admin',
+            'Manager',
+            'Branch Manager',
+            'Product Manager',
+            'TCO Manager',
+            'TCO',
+            'FOS',
+            'TEAM LEADER',
+        ];
+
+        // Ensure all required roles exist.
+        foreach ($roles as $roleName) {
+            Role::firstOrCreate([
+                'name' => $roleName,
+                'guard_name' => 'web',
+            ]);
+        }
+
+        $rolePermissions = [
+
+            'Manager' => [
+                'dashboard.view',
+                'employees.view',
+                'employees.create',
+                'employees.edit',
+                'employees.import',
+                'employees.export',
+                'employee_logins.*',
+                'employee_documents.*',
+                'agencies.view',
+                'agencies.edit',
+                'branches.*',
+                'clients.*',
+                'allocations.*',
+                'collections.*',
+                'tco.*',
+                'fos.*',
+                'agency_payout.view',
+                'agency_payout.calculate',
+                'payroll.view',
+                'payroll.calculate',
+                'expenses.*',
+                'reports.*',
+                'users.view',
+                'roles.view',
+                'permissions.view',
+                'audit_logs.view',
+            ],
+
+            'Branch Manager' => [
+                'dashboard.view',
+                'employees.view',
+                'employees.create',
+                'employees.edit',
+                'employee_documents.view',
+                'employee_documents.upload',
+                'branches.view',
+                'clients.view',
+                'allocations.view',
+                'allocations.assign',
+                'collections.view',
+                'collections.verify',
+                'tco.view',
+                'tco.assign',
+                'fos.view',
+                'fos.assign',
+                'reports.view',
+                'reports.export',
+            ],
+
+            'Product Manager' => [
+                'dashboard.view',
+                'clients.view',
+                'clients.create',
+                'clients.edit',
+                'allocations.view',
+                'allocations.assign',
+                'collections.view',
+                'reports.view',
+                'reports.export',
+            ],
+
+            'TCO Manager' => [
+                'dashboard.view',
+                'employees.view',
+                'allocations.view',
+                'allocations.assign',
+                'collections.view',
+                'tco.view',
+                'tco.assign',
+                'tco.update',
+                'tco.export',
+                'reports.view',
+                'reports.export',
+            ],
+
+            'TCO' => [
+                'dashboard.view',
+                'allocations.view',
+                'collections.view',
+                'collections.create',
+                'collections.edit',
+                'tco.view',
+                'tco.update',
+            ],
+
+            'FOS' => [
+                'dashboard.view',
+                'allocations.view',
+                'collections.view',
+                'collections.create',
+                'fos.view',
+                'fos.update',
+                'fos.verify',
+                'expenses.create',
+            ],
+
+            'TEAM LEADER' => [
+                'dashboard.view',
+                'employees.view',
+                'allocations.view',
+                'allocations.assign',
+                'collections.view',
+                'collections.verify',
+                'tco.view',
+                'tco.update',
+                'fos.view',
+                'fos.update',
+                'reports.view',
+                'reports.export',
+            ],
+        ];
+
+        // Super Admin receives all permissions.
+        Role::findByName('Super Admin', 'web')
+            ->syncPermissions($allPermissions);
+
+        // Assign permissions to the other seven roles.
+        foreach ($rolePermissions as $roleName => $patterns) {
+
+            $permissions = $allPermissions->filter(
+                function ($permission) use ($patterns) {
+                    foreach ($patterns as $pattern) {
+                        if (fnmatch($pattern, $permission->name)) {
+                            return true;
+                        }
+                    }
+
+                    return false;
+                }
+            );
+
+            Role::findByName($roleName, 'web')
+                ->syncPermissions($permissions);
+        }
+
+    
+        app()[PermissionRegistrar::class]->forgetCachedPermissions();
+    }
+}

@@ -1,0 +1,757 @@
+@extends('layouts.app')
+
+@section('content')
+
+    <div class="container-fluid">
+
+        {{-- Page Header --}}
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <div>
+                <h4 class="fw-bold mb-1">Add New Employee</h4>
+                <p class="text-muted mb-0">
+                    Register a new employee in Collection Pro
+                </p>
+            </div>
+
+            <a href="{{ route('employees.index') }}" class="btn btn-light border">
+                <i class="bi bi-arrow-left me-1"></i>
+                Back to Employees
+            </a>
+        </div>
+
+        {{-- Validation Errors --}}
+        @if($errors->any())
+            <div class="alert alert-danger">
+                <strong>Please correct the following errors:</strong>
+                <ul class="mb-0 mt-2">
+                    @foreach($errors->all() as $error)
+                        <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+
+       <form action="{{ route('employees.store') }}" method="POST" enctype="multipart/form-data">
+
+            @csrf
+
+            {{-- Employee Identification --}}
+            <div class="card border-0 shadow-sm mb-4">
+
+                <div class="card-header bg-white py-3">
+                    <h6 class="fw-bold mb-0">
+                        <i class="bi bi-person-badge me-2 text-primary"></i>
+                        Employee Identification
+                    </h6>
+                </div>
+
+                <div class="card-body">
+                    <div class="row g-3">
+
+                        <div class="col-md-4">
+                            <label class="form-label">
+                                Employee ID <span class="text-danger">*</span>
+                            </label>
+                            <input type="text" name="employee_id" class="form-control" value="{{ old('employee_id') }}"
+                                placeholder="Enter Employee ID" maxlength="50" required>
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="form-label">Product</label>
+                            <input type="text" name="product" class="form-control" value="{{ old('product') }}"
+                                placeholder="Enter Product">
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="form-label">Designation</label>
+                            <input type="text" name="designation" class="form-control" value="{{ old('designation') }}"
+                                placeholder="Enter Designation">
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+
+            {{-- Personal Information --}}
+            <div class="card border-0 shadow-sm mb-4">
+
+                <div class="card-header bg-white py-3">
+                    <h6 class="fw-bold mb-0">
+                        <i class="bi bi-person me-2 text-primary"></i>
+                        Personal Information
+                    </h6>
+                </div>
+
+                <div class="card-body">
+                    <div class="row g-3">
+
+                        <div class="col-md-2">
+                            <label class="form-label">Title</label>
+                            <select name="title" class="form-select">
+                                <option value="">Select</option>
+                                @foreach(['Mr.', 'Mrs.', 'Ms.', 'Dr.'] as $title)
+                                    <option value="{{ $title }}" {{ old('title') == $title ? 'selected' : '' }}>
+                                        {{ $title }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+
+                        <div class="col-md-5">
+                            <label class="form-label">
+                                Full Name as per Aadhaar
+                                <span class="text-danger">*</span>
+                            </label>
+                            <input type="text" name="name_as_per_aadhaar" class="form-control"
+                                value="{{ old('name_as_per_aadhaar') }}" placeholder="Enter Full Name" maxlength="150"
+                                required>
+                        </div>
+
+                        <div class="col-md-5">
+                            <label class="form-label">Father / Husband Name</label>
+                            <input type="text" name="father_husband_name" class="form-control"
+                                value="{{ old('father_husband_name') }}" placeholder="Enter Father / Husband Name">
+                        </div>
+
+                        <div class="col-md-3">
+                            <label class="form-label">Gender</label>
+                            <select name="gender" class="form-select">
+                                <option value="">Select Gender</option>
+                                @foreach(['Male', 'Female', 'Other'] as $gender)
+                                    <option value="{{ $gender }}" {{ old('gender') == $gender ? 'selected' : '' }}>
+                                        {{ $gender }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+
+                        <div class="col-md-3">
+                            <label class="form-label">Marital Status</label>
+                            <select name="marital_status" class="form-select">
+                                <option value="">Select Status</option>
+                                @foreach(['Single', 'Married', 'Divorced', 'Widowed'] as $status)
+                                    <option value="{{ $status }}" {{ old('marital_status') == $status ? 'selected' : '' }}>
+                                        {{ $status }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+
+                        <div class="col-md-3">
+                            <label class="form-label">Date of Birth</label>
+                            <input type="date" name="date_of_birth" class="form-control" value="{{ old('date_of_birth') }}">
+                        </div>
+
+                        <div class="col-md-3">
+                            <label class="form-label">Date of Joining</label>
+                            <input type="date" name="date_of_joining" class="form-control"
+                                value="{{ old('date_of_joining') }}">
+                        </div>
+
+                        <div class="col-md-3">
+                            <label class="form-label">Highest Education</label>
+                            <input type="text" name="highest_education" class="form-control"
+                                value="{{ old('highest_education') }}" placeholder="e.g. Graduate">
+                        </div>
+
+                        <div class="col-md-3">
+                            <label class="form-label">Blood Group</label>
+                            <select name="blood_group" class="form-select">
+                                <option value="">Select Blood Group</option>
+                                @foreach(['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] as $blood)
+                                    <option value="{{ $blood }}" {{ old('blood_group') == $blood ? 'selected' : '' }}>
+                                        {{ $blood }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+
+                        <div class="col-md-3">
+                            <label class="form-label">Height (CM)</label>
+                            <input type="number" name="height" class="form-control" value="{{ old('height') }}" min="0"
+                                max="300" step="0.01" placeholder="Height in CM">
+                        </div>
+
+                        <div class="col-md-3">
+                            <label class="form-label">Weight (KG)</label>
+                            <input type="number" name="weight" class="form-control" value="{{ old('weight') }}" min="0"
+                                max="500" step="0.01" placeholder="Weight in KG">
+                        </div>
+<div class="col-md-4">
+    <label class="form-label">Employee Photo</label>
+    <input
+        type="file"
+        name="photo"
+        class="form-control"
+        accept="image/jpeg,image/png,image/webp"
+    >
+    <small class="text-muted">
+        JPG, PNG किंवा WEBP. Maximum size: 2 MB.
+    </small>
+</div>
+
+                    </div>
+                </div>
+            </div>
+
+            {{-- Contact Information --}}
+            <div class="card border-0 shadow-sm mb-4">
+
+                <div class="card-header bg-white py-3">
+                    <h6 class="fw-bold mb-0">
+                        <i class="bi bi-telephone me-2 text-primary"></i>
+                        Contact Information
+                    </h6>
+                </div>
+
+                <div class="card-body">
+                    <div class="row g-3">
+
+                        <div class="col-md-4">
+                            <label class="form-label">Email Address</label>
+                            <input type="email" name="email" class="form-control" value="{{ old('email') }}"
+                                placeholder="example@email.com">
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="form-label">Primary Mobile</label>
+                            <input type="text" name="primary_mobile" class="form-control"
+                                value="{{ old('primary_mobile') }}" maxlength="20" placeholder="Primary Mobile Number">
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="form-label">Secondary Mobile</label>
+                            <input type="text" name="secondary_mobile" class="form-control"
+                                value="{{ old('secondary_mobile') }}" maxlength="20" placeholder="Secondary Mobile Number">
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+
+            {{-- Address Information --}}
+            <div class="card border-0 shadow-sm mb-4">
+
+                <div class="card-header bg-white py-3">
+                    <h6 class="fw-bold mb-0">
+                        <i class="bi bi-geo-alt me-2 text-primary"></i>
+                        Address Information
+                    </h6>
+                </div>
+
+                <div class="card-body">
+
+                    {{-- Permanent Address --}}
+                    <h6 class="fw-semibold mb-3">Permanent Address</h6>
+
+                    <div class="row g-3">
+
+                        <div class="col-md-12">
+                            <label class="form-label">Address</label>
+                            <textarea name="permanent_address" class="form-control" rows="2"
+                                placeholder="House No, Street, Area">{{ old('permanent_address') }}</textarea>
+                        </div>
+
+                        <div class="col-md-3">
+                            <label class="form-label">Taluka</label>
+                            <input type="text" name="permanent_taluka" class="form-control"
+                                value="{{ old('permanent_taluka') }}">
+                        </div>
+
+                        <div class="col-md-3">
+                            <label class="form-label">District</label>
+                            <input type="text" name="permanent_district" class="form-control"
+                                value="{{ old('permanent_district') }}">
+                        </div>
+
+                        <div class="col-md-3">
+                            <label class="form-label">State</label>
+                            <input type="text" name="permanent_state" class="form-control"
+                                value="{{ old('permanent_state') }}">
+                        </div>
+
+                        <div class="col-md-3">
+                            <label class="form-label">PIN Code</label>
+                            <input type="text" name="permanent_pin_code" class="form-control" maxlength="10"
+                                value="{{ old('permanent_pin_code') }}">
+                        </div>
+
+                    </div>
+
+                    <hr class="my-4">
+
+                    {{-- Present Address --}}
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h6 class="fw-semibold mb-0">Present Address</h6>
+
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="sameAddress">
+
+                            <label class="form-check-label" for="sameAddress">
+                                Same as Permanent Address
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="row g-3">
+
+                        <div class="col-md-12">
+                            <label class="form-label">Address</label>
+                            <textarea name="present_address" id="present_address" class="form-control" rows="2"
+                                placeholder="House No, Street, Area">{{ old('present_address') }}</textarea>
+                        </div>
+
+                        <div class="col-md-3">
+                            <label class="form-label">Taluka</label>
+                            <input type="text" name="present_taluka" id="present_taluka" class="form-control"
+                                value="{{ old('present_taluka') }}">
+                        </div>
+
+                        <div class="col-md-3">
+                            <label class="form-label">District</label>
+                            <input type="text" name="present_district" id="present_district" class="form-control"
+                                value="{{ old('present_district') }}">
+                        </div>
+
+                        <div class="col-md-3">
+                            <label class="form-label">State</label>
+                            <input type="text" name="present_state" id="present_state" class="form-control"
+                                value="{{ old('present_state') }}">
+                        </div>
+
+                        <div class="col-md-3">
+                            <label class="form-label">PIN Code</label>
+                            <input type="text" name="present_pin_code" id="present_pin_code" class="form-control"
+                                maxlength="10" value="{{ old('present_pin_code') }}">
+                        </div>
+
+                    </div>
+
+                </div>
+            </div>
+
+            <script>
+                document.addEventListener('DOMContentLoaded', function () {
+
+                    const sameAddress = document.getElementById('sameAddress');
+
+                    const addressFields = [
+                        ['permanent_address', 'present_address'],
+                        ['permanent_taluka', 'present_taluka'],
+                        ['permanent_district', 'present_district'],
+                        ['permanent_state', 'present_state'],
+                        ['permanent_pin_code', 'present_pin_code']
+                    ];
+
+                    sameAddress.addEventListener('change', function () {
+
+                        if (this.checked) {
+                            addressFields.forEach(function (fields) {
+                                document.getElementById(fields[1]).value =
+                                    document.querySelector('[name="' + fields[0] + '"]').value;
+                            });
+                        }
+
+                    });
+
+                });
+            </script>
+
+            {{-- Bank Details and KYC Information --}}
+            <div class="card border-0 shadow-sm mb-4">
+
+                <div class="card-header bg-white py-3">
+                    <h6 class="fw-bold mb-0">
+                        <i class="bi bi-bank me-2 text-primary"></i>
+                        Bank Details & KYC Information
+                    </h6>
+                </div>
+
+                <div class="card-body">
+
+                    {{-- Bank Details --}}
+                    <h6 class="fw-semibold mb-3">Bank Account Details</h6>
+
+                    <div class="row g-3">
+
+                        <div class="col-md-4">
+                            <label class="form-label">Bank Name</label>
+                            <input type="text" name="bank_name" class="form-control" value="{{ old('bank_name') }}"
+                                placeholder="Enter Bank Name">
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="form-label">Account Holder Name</label>
+                            <input type="text" name="account_holder_name" class="form-control"
+                                value="{{ old('account_holder_name') }}" placeholder="Enter Account Holder Name">
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="form-label">Account Number</label>
+                            <input type="password" name="account_number" class="form-control" autocomplete="new-password"
+                                placeholder="Enter Account Number">
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="form-label">IFSC Code</label>
+                            <input type="text" name="ifsc_code" class="form-control" value="{{ old('ifsc_code') }}"
+                                maxlength="11" placeholder="Enter IFSC Code">
+                        </div>
+
+                    </div>
+
+                    <hr class="my-4">
+
+                    {{-- KYC Details --}}
+                    <h6 class="fw-semibold mb-3">Identity & KYC Documents</h6>
+
+                    <div class="row g-3">
+
+                        <div class="col-md-4">
+                            <label class="form-label">Aadhaar Number</label>
+                            <input type="password" name="aadhaar_number" class="form-control" autocomplete="new-password"
+                                maxlength="12" placeholder="Enter Aadhaar Number">
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="form-label">PAN Number</label>
+                            <input type="password" name="pan_number" class="form-control" autocomplete="new-password"
+                                maxlength="10" placeholder="Enter PAN Number">
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="form-label">Ration Card Number</label>
+                            <input type="password" name="ration_card_number" class="form-control"
+                                autocomplete="new-password" placeholder="Enter Ration Card Number">
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="form-label">Voter ID</label>
+                            <input type="password" name="voter_id" class="form-control" autocomplete="new-password"
+                                placeholder="Enter Voter ID">
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="form-label">Driving Licence Number</label>
+                            <input type="password" name="driving_license_number" class="form-control"
+                                autocomplete="new-password" placeholder="Enter Driving Licence Number">
+                        </div>
+
+                    </div>
+
+                    <div class="alert alert-info mt-4 mb-0">
+                        <i class="bi bi-shield-lock me-2"></i>
+                        Bank and KYC information will be stored using
+                        Laravel encrypted fields.
+                    </div>
+
+                </div>
+            </div>
+
+            {{-- Nominee Information --}}
+            <div class="form-section">
+                <div class="section-heading">
+                    <h5>
+                        <i class="bi bi-person-heart me-2"></i>
+                        Nominee Information
+                    </h5>
+                    <p>Employee nominee details</p>
+                </div>
+
+                <div class="row g-3">
+
+                    <div class="col-md-6">
+                        <label class="form-label">Nominee Name</label>
+                        <input type="text" name="nominee_name" class="form-control" value="{{ old('nominee_name') }}"
+                            placeholder="Enter nominee full name">
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label">Relationship</label>
+                        <select name="relationship" class="form-select">
+                            <option value="">Select Relationship</option>
+                            <option value="Father">Father</option>
+                            <option value="Mother">Mother</option>
+                            <option value="Wife">Wife</option>
+                            <option value="Husband">Husband</option>
+                            <option value="Son">Son</option>
+                            <option value="Daughter">Daughter</option>
+                            <option value="Brother">Brother</option>
+                            <option value="Sister">Sister</option>
+                            <option value="Other">Other</option>
+                        </select>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label">Date of Birth</label>
+                        <input type="date" name="nominee_date_of_birth" class="form-control"
+                            value="{{ old('nominee_date_of_birth') }}">
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label">Nominee Aadhaar Number</label>
+                        <input type="password" name="nominee_aadhaar_number" class="form-control" maxlength="12"
+                            inputmode="numeric" autocomplete="off" placeholder="Enter nominee Aadhaar">
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label">Occupation</label>
+                        <input type="text" name="nominee_occupation" class="form-control"
+                            value="{{ old('nominee_occupation') }}" placeholder="Enter occupation">
+                    </div>
+
+                </div>
+            </div>
+
+            {{-- Employee Reference Information --}}
+            <div class="form-section">
+
+                <div class="section-heading">
+                    <h5>
+                        <i class="bi bi-people me-2"></i>
+                        Reference Information
+                    </h5>
+                    <p>Employee reference details</p>
+                </div>
+
+                {{-- Reference 1 --}}
+                <h6 class="mb-3">Reference 1</h6>
+
+                <div class="row g-3">
+
+                    <div class="col-md-6">
+                        <label class="form-label">Reference Name</label>
+                        <input type="text" name="reference1_name" class="form-control" value="{{ old('reference1_name') }}">
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label">Designation</label>
+                        <input type="text" name="reference1_designation" class="form-control"
+                            value="{{ old('reference1_designation') }}">
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label">Mobile Number</label>
+                        <input type="text" name="reference1_mobile" class="form-control"
+                            value="{{ old('reference1_mobile') }}">
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label">Address</label>
+                        <textarea name="reference1_address" class="form-control"
+                            rows="2">{{ old('reference1_address') }}</textarea>
+                    </div>
+
+                </div>
+
+                <hr class="my-4">
+
+                {{-- Reference 2 --}}
+                <h6 class="mb-3">Reference 2</h6>
+
+                <div class="row g-3">
+
+                    <div class="col-md-6">
+                        <label class="form-label">Reference Name</label>
+                        <input type="text" name="reference2_name" class="form-control" value="{{ old('reference2_name') }}">
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label">Designation</label>
+                        <input type="text" name="reference2_designation" class="form-control"
+                            value="{{ old('reference2_designation') }}">
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label">Mobile Number</label>
+                        <input type="text" name="reference2_mobile" class="form-control"
+                            value="{{ old('reference2_mobile') }}">
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label">Address</label>
+                        <textarea name="reference2_address" class="form-control"
+                            rows="2">{{ old('reference2_address') }}</textarea>
+                    </div>
+
+                </div>
+
+            </div>
+
+            {{-- Office Details --}}
+            <div class="form-section">
+
+                <div class="section-heading">
+                    <h5>
+                        <i class="bi bi-building me-2"></i>
+                        Office & Employment Details
+                    </h5>
+                    <p>Official employee and company information</p>
+                </div>
+
+                <div class="row g-3">
+
+                    <div class="col-md-4">
+                        <label class="form-label">Employee Type</label>
+                        <select name="employee_type" class="form-select">
+                            <option value="">Select Employee Type</option>
+                            <option value="Permanent">Permanent</option>
+                            <option value="Contract">Contract</option>
+                            <option value="Temporary">Temporary</option>
+                            <option value="Probation">Probation</option>
+                        </select>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label">Salary</label>
+                        <input type="number" step="0.01" name="salary" class="form-control">
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label">Commission</label>
+                        <input type="number" step="0.01" name="commission" class="form-control">
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label">Firm Name</label>
+                        <input type="text" name="firm_name" class="form-control">
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label">Branch Name</label>
+                        <input type="text" name="branch_name" class="form-control">
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label">Area Name</label>
+                        <input type="text" name="area_name" class="form-control">
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label">Department</label>
+                        <input type="text" name="department" class="form-control">
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label">Office Designation</label>
+                        <input type="text" name="office_designation" class="form-control">
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label">PF Number</label>
+                        <input type="text" name="pf_number" class="form-control">
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label">UAN Number</label>
+                        <input type="text" name="uan_number" class="form-control">
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label">ESIC Number</label>
+                        <input type="text" name="esic_number" class="form-control">
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label">Insurance Policy Number</label>
+                        <input type="text" name="insurance_policy_number" class="form-control">
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label">Insurance Start Date</label>
+                        <input type="date" name="insurance_start_date" class="form-control">
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label">Insurance Expiry Date</label>
+                        <input type="date" name="insurance_expiry_date" class="form-control">
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label">Document Status</label>
+                        <select name="document_status" class="form-select">
+                            <option value="pending">Pending</option>
+                            <option value="submitted">Submitted</option>
+                            <option value="approved">Approved</option>
+                            <option value="rejected">Rejected</option>
+                        </select>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label">Resignation Date</label>
+                        <input type="date" name="resignation_date" class="form-control">
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label">DRA Registration Date</label>
+                        <input type="date" name="dra_registration_date" class="form-control">
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label">DRA Training Date</label>
+                        <input type="date" name="dra_training_date" class="form-control">
+                    </div>
+
+                    <div class="col-md-12">
+                        <label class="form-label">Resignation Reason</label>
+                        <textarea name="resignation_reason" class="form-control" rows="2"></textarea>
+                    </div>
+
+                </div>
+            </div>
+
+
+            {{-- Employment Information --}}
+            <div class="card border-0 shadow-sm mb-4">
+
+                <div class="card-header bg-white py-3">
+                    <h6 class="fw-bold mb-0">
+                        <i class="bi bi-briefcase me-2 text-primary"></i>
+                        Employment Information
+                    </h6>
+                </div>
+
+                <div class="card-body">
+                    <div class="row g-3">
+
+                        <div class="col-md-4">
+                            <label class="form-label">Employee Status</label>
+                            <select name="employee_status" class="form-select">
+                                <option value="active" {{ old('employee_status', 'active') == 'active' ? 'selected' : '' }}>
+                                    Active
+                                </option>
+                                <option value="inactive" {{ old('employee_status') == 'inactive' ? 'selected' : '' }}>
+                                    Inactive
+                                </option>
+                            </select>
+                        </div>
+
+                        <div class="col-md-12">
+                            <label class="form-label">Remarks</label>
+                            <textarea name="remarks" class="form-control" rows="3"
+                                placeholder="Enter additional information">{{ old('remarks') }}</textarea>
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+
+            {{-- Form Actions --}}
+            <div class="d-flex justify-content-end gap-2 mb-4">
+
+                <a href="{{ route('employees.index') }}" class="btn btn-light border px-4">
+                    Cancel
+                </a>
+
+                <button type="submit" class="btn btn-primary px-4">
+                    <i class="bi bi-check-circle me-1"></i>
+                    Save Employee
+                </button>
+
+            </div>
+
+        </form>
+
+    </div>
+
+@endsection
