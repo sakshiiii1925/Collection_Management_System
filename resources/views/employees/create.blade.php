@@ -58,18 +58,12 @@
 
                         <div class="col-md-4">
                             <label class="form-label">Product</label>
-<<<<<<< HEAD
                             @include('employees.partials_select', ['name' => 'product', 'options' => \App\Models\EmployeeOfficeDetail::PRODUCTS, 'selected' => old('product'), 'placeholder' => 'Select Product'])
-=======
-                            <input type="text" name="product" class="form-control" value="{{ old('product') }}"
-                                placeholder="Enter Product">
->>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636
                         </div>
 
                         <div class="col-md-4">
                             <label class="form-label">Designation</label>
-                            <input type="text" name="designation" class="form-control" value="{{ old('designation') }}"
-                                placeholder="Enter Designation">
+                            @include('employees.partials_select', ['name' => 'designation', 'options' => \App\Models\EmployeeOfficeDetail::DESIGNATIONS, 'selected' => old('designation'), 'placeholder' => 'Select Designation'])
                         </div>
 
                     </div>
@@ -154,12 +148,7 @@
 
                         <div class="col-md-3">
                             <label class="form-label">Highest Education</label>
-<<<<<<< HEAD
                             @include('employees.partials_select', ['name' => 'highest_education', 'options' => \App\Models\EmployeeOfficeDetail::EDUCATIONS, 'selected' => old('highest_education'), 'placeholder' => 'Select Education'])
-=======
-                            <input type="text" name="highest_education" class="form-control"
-                                value="{{ old('highest_education') }}" placeholder="e.g. Graduate">
->>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636
                         </div>
 
                         <div class="col-md-3">
@@ -262,14 +251,12 @@
 
                         <div class="col-md-3">
                             <label class="form-label">Taluka</label>
-                            <input type="text" name="permanent_taluka" class="form-control"
-                                value="{{ old('permanent_taluka') }}">
+                            @include('employees.partials_geo', ['kind' => 'taluka', 'name' => 'permanent_taluka', 'id' => 'permanent_taluka', 'selected' => old('permanent_taluka')])
                         </div>
 
                         <div class="col-md-3">
                             <label class="form-label">District</label>
-                            <input type="text" name="permanent_district" class="form-control"
-                                value="{{ old('permanent_district') }}">
+                            @include('employees.partials_geo', ['kind' => 'district', 'name' => 'permanent_district', 'id' => 'permanent_district', 'target' => 'permanent_taluka', 'selected' => old('permanent_district')])
                         </div>
 
                         <div class="col-md-3">
@@ -311,14 +298,12 @@
 
                         <div class="col-md-3">
                             <label class="form-label">Taluka</label>
-                            <input type="text" name="present_taluka" id="present_taluka" class="form-control"
-                                value="{{ old('present_taluka') }}">
+                            @include('employees.partials_geo', ['kind' => 'taluka', 'name' => 'present_taluka', 'id' => 'present_taluka', 'selected' => old('present_taluka')])
                         </div>
 
                         <div class="col-md-3">
                             <label class="form-label">District</label>
-                            <input type="text" name="present_district" id="present_district" class="form-control"
-                                value="{{ old('present_district') }}">
+                            @include('employees.partials_geo', ['kind' => 'district', 'name' => 'present_district', 'id' => 'present_district', 'target' => 'present_taluka', 'selected' => old('present_district')])
                         </div>
 
                         <div class="col-md-3">
@@ -345,8 +330,6 @@
 
                     const addressFields = [
                         ['permanent_address', 'present_address'],
-                        ['permanent_taluka', 'present_taluka'],
-                        ['permanent_district', 'present_district'],
                         ['permanent_state', 'present_state'],
                         ['permanent_pin_code', 'present_pin_code']
                     ];
@@ -354,6 +337,7 @@
                     sameAddress.addEventListener('change', function () {
 
                         if (this.checked) {
+                            geoCopy('permanent', 'present');
                             addressFields.forEach(function (fields) {
                                 document.getElementById(fields[1]).value =
                                     document.querySelector('[name="' + fields[0] + '"]').value;
@@ -384,12 +368,7 @@
 
                         <div class="col-md-4">
                             <label class="form-label">Bank Name</label>
-<<<<<<< HEAD
                             @include('employees.partials_select', ['name' => 'bank_name', 'options' => \App\Models\EmployeeOfficeDetail::BANKS, 'selected' => old('bank_name'), 'placeholder' => 'Select Bank'])
-=======
-                            <input type="text" name="bank_name" class="form-control" value="{{ old('bank_name') }}"
-                                placeholder="Enter Bank Name">
->>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636
                         </div>
 
                         <div class="col-md-4">
@@ -508,8 +487,7 @@
 
                     <div class="col-md-6">
                         <label class="form-label">Occupation</label>
-                        <input type="text" name="nominee_occupation" class="form-control"
-                            value="{{ old('nominee_occupation') }}" placeholder="Enter occupation">
+                        @include('employees.partials_select', ['name' => 'nominee_occupation', 'options' => \App\Models\EmployeeOfficeDetail::OCCUPATIONS, 'selected' => old('nominee_occupation'), 'placeholder' => 'Select Occupation'])
                     </div>
 
                 </div>
@@ -607,60 +585,29 @@
                         <label class="form-label">Employee Type</label>
                         <select name="employee_type" class="form-select">
                             <option value="">Select Employee Type</option>
-<<<<<<< HEAD
                             @foreach(\App\Models\EmployeeOfficeDetail::TYPES as $type)
                                 <option value="{{ $type }}" {{ old('employee_type') == $type ? 'selected' : '' }}>{{ $type }}</option>
                             @endforeach
-=======
-                            <option value="Permanent">Permanent</option>
-                            <option value="Contract">Contract</option>
-                            <option value="Temporary">Temporary</option>
-                            <option value="Probation">Probation</option>
->>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636
                         </select>
                     </div>
 
                     <div class="col-md-4">
-<<<<<<< HEAD
-                        <label class="form-label">Pay Type</label>
-                        @include('employees.partials_select', ['name' => 'pay_type', 'options' => \App\Models\EmployeeOfficeDetail::PAY_TYPES, 'selected' => old('pay_type'), 'placeholder' => 'Select Pay Type'])
-                    </div>
-
-                    <div class="col-md-4">
                         <label class="form-label">Salary / Commission</label>
-                        <input type="text" name="salary_commission" class="form-control" maxlength="100" value="{{ old('salary_commission') }}">
-=======
-                        <label class="form-label">Salary</label>
-                        <input type="number" step="0.01" name="salary" class="form-control">
-                    </div>
-
-                    <div class="col-md-4">
-                        <label class="form-label">Commission</label>
-                        <input type="number" step="0.01" name="commission" class="form-control">
->>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636
+                        @include('employees.partials_select', ['name' => 'salary_commission', 'options' => \App\Models\EmployeeOfficeDetail::PAY_TYPES, 'selected' => old('salary_commission'), 'placeholder' => 'Select Salary / Commission'])
                     </div>
 
                     <div class="col-md-4">
                         <label class="form-label">Firm Name</label>
-<<<<<<< HEAD
                         @include('employees.partials_select', ['name' => 'firm_name', 'options' => \App\Models\EmployeeOfficeDetail::FIRMS, 'selected' => old('firm_name'), 'placeholder' => 'Select Firm'])
-=======
-                        <input type="text" name="firm_name" class="form-control">
->>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636
                     </div>
 
                     <div class="col-md-4">
                         <label class="form-label">Branch Name</label>
-<<<<<<< HEAD
                         @include('employees.partials_select', ['name' => 'branch_name', 'options' => \App\Models\EmployeeOfficeDetail::BRANCHES, 'selected' => old('branch_name'), 'placeholder' => 'Select Branch'])
-=======
-                        <input type="text" name="branch_name" class="form-control">
->>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636
                     </div>
 
                     <div class="col-md-4">
                         <label class="form-label">Area Name</label>
-<<<<<<< HEAD
                         @include('employees.partials_select', ['name' => 'area_name', 'options' => \App\Models\EmployeeOfficeDetail::AREAS, 'selected' => old('area_name'), 'placeholder' => 'Select Area'])
                     </div>
 
@@ -668,22 +615,13 @@
                     <div class="col-md-6">
                         <label class="form-label">Department</label>
                         @include('employees.partials_select', ['name' => 'department', 'options' => \App\Models\EmployeeOfficeDetail::DEPARTMENTS, 'selected' => old('department'), 'placeholder' => 'Select Department'])
-=======
-                        <input type="text" name="area_name" class="form-control">
-                    </div>
-
-                    <div class="col-md-6">
-                        <label class="form-label">Department</label>
-                        <input type="text" name="department" class="form-control">
->>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636
                     </div>
 
                     <div class="col-md-6">
                         <label class="form-label">Office Designation</label>
-                        <input type="text" name="office_designation" class="form-control">
+                        @include('employees.partials_select', ['name' => 'office_designation', 'options' => \App\Models\EmployeeOfficeDetail::DESIGNATIONS, 'selected' => old('office_designation'), 'placeholder' => 'Select Designation'])
                     </div>
 
-<<<<<<< HEAD
                     {{-- FOS mapping: shown only when Employee Type = FOS --}}
                     <div class="col-12 fos-mapping" style="display:none">
                         <div class="fos-box">
@@ -702,8 +640,6 @@
                     </div>
 
 
-=======
->>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636
                     <div class="col-md-4">
                         <label class="form-label">PF Number</label>
                         <input type="text" name="pf_number" class="form-control">
@@ -761,11 +697,7 @@
 
                     <div class="col-md-12">
                         <label class="form-label">Resignation Reason</label>
-<<<<<<< HEAD
                         @include('employees.partials_select', ['name' => 'resignation_reason', 'options' => \App\Models\EmployeeOfficeDetail::RESIGNATION_REASONS, 'selected' => old('resignation_reason'), 'placeholder' => 'Select Reason'])
-=======
-                        <textarea name="resignation_reason" class="form-control" rows="2"></textarea>
->>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636
                     </div>
 
                 </div>
@@ -825,7 +757,6 @@
 
     </div>
 
-<<<<<<< HEAD
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
@@ -837,6 +768,4 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 </script>
 
-=======
->>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636
 @endsection

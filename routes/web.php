@@ -6,6 +6,10 @@ use App\Http\Controllers\EmployeeImportController;
 use App\Http\Controllers\RolePermissionController;
 use App\Http\Controllers\AgencyController;
 use App\Http\Controllers\BranchController;
+use App\Http\Controllers\CollectionCaseController;
+use App\Http\Controllers\AllocationController;
+use App\Http\Controllers\FollowUpController;
+use App\Http\Controllers\CollectionReceiptController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 
 // Guest Routes - Login
@@ -33,7 +37,7 @@ Route::middleware('auth')->group(function () {
         ->middleware('role_or_super_admin:Super Admin')
         ->name('dashboard');
     // Manager Dashboard
-    Route::view('/manager/dashboard', 'dashboard.manager')
+    Route::get('/manager/dashboard', \App\Http\Controllers\ManagerDashboardController::class)
         ->middleware('role_or_super_admin:Manager')
         ->name('manager.dashboard');
 
@@ -92,6 +96,33 @@ Route::middleware('auth')->group(function () {
     Route::resource('agencies', AgencyController::class)->except(['show']);
     Route::resource('branches', BranchController::class)->except(['show']);
 
+    // ---- Cases (import routes must stay above the resource) ----
+    Route::get('/cases/import', [CollectionCaseController::class, 'importForm'])->name('cases.import');
+    Route::post('/cases/import', [CollectionCaseController::class, 'import'])->name('cases.import.store');
+    Route::get('/cases/import/template', [CollectionCaseController::class, 'template'])->name('cases.import.template');
+    Route::resource('cases', CollectionCaseController::class)
+        ->parameters(['cases' => 'case']);
+
+    // ---- Allocation (permissions are enforced inside the controller) ----
+    Route::get('/allocations', [AllocationController::class, 'index'])->name('allocations.index');
+    Route::post('/allocations/assign', [AllocationController::class, 'assign'])->name('allocations.assign');
+    Route::post('/allocations/{allocation}/release', [AllocationController::class, 'release'])->name('allocations.release');
+
+    // ---- Follow-ups ----
+    Route::get('/follow-ups', [FollowUpController::class, 'index'])->name('follow-ups.index');
+    Route::post('/cases/{case}/follow-ups', [FollowUpController::class, 'store'])->name('follow-ups.store');
+    Route::put('/follow-ups/{followUp}/complete', [FollowUpController::class, 'complete'])->name('follow-ups.complete');
+    Route::put('/follow-ups/{followUp}/cancel', [FollowUpController::class, 'cancel'])->name('follow-ups.cancel');
+
+    // ---- Collections (receipts) ----
+    Route::get('/collections', [CollectionReceiptController::class, 'index'])->name('collections.index');
+    Route::get('/collections/create', [CollectionReceiptController::class, 'create'])->name('collections.create');
+    Route::get('/collections/export', [CollectionReceiptController::class, 'export'])->name('collections.export');
+    Route::post('/collections', [CollectionReceiptController::class, 'store'])->name('collections.store');
+    Route::post('/collections/{receipt}/verify', [CollectionReceiptController::class, 'verify'])->name('collections.verify');
+    Route::post('/collections/{receipt}/reject', [CollectionReceiptController::class, 'reject'])->name('collections.reject');
+    Route::delete('/collections/{receipt}', [CollectionReceiptController::class, 'destroy'])->name('collections.destroy');
+
     // Employee Login Creation
     Route::post(
         '/employees/{employeeId}/create-login',
@@ -99,7 +130,6 @@ Route::middleware('auth')->group(function () {
     )->middleware('permission:employee_logins.create')
      ->name('employee-logins.store');
 
-<<<<<<< HEAD
     // Employee Login Edit (email / mobile / role / active / password)
     Route::put(
         '/employees/{employeeId}/login',
@@ -108,6 +138,3 @@ Route::middleware('auth')->group(function () {
      ->name('employee-logins.update');
 
 });
-=======
-});
->>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636

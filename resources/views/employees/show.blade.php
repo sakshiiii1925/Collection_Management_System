@@ -333,19 +333,12 @@
 
                     $officeFields = [
                         'Employee Type' => $office->employee_type,
-<<<<<<< HEAD
-                        'Pay Type' => $office->pay_type,
                         'Salary / Commission' => $office->salary_commission,
                         'Firm Name' => $office->firm_name,
                         'Finance' => $office->finance_name,
                         'Team Leader' => $office->team_leader_name,
                         'Product Manager' => $office->product_manager_name,
                         'Telecaller' => $office->telecaller_name,
-=======
-                        'Salary' => $office->salary,
-                        'Commission' => $office->commission,
-                        'Firm Name' => $office->firm_name,
->>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636
                         'Branch' => $office->branch_name,
                         'Area' => $office->area_name,
                         'Department' => $office->department,

@@ -1,15 +1,8 @@
 :root {
-<<<<<<< HEAD
     --primary: #0C3B30;
     --blue: #B8923A;
     --blue-light: #F4EBD3;
     --teal: #1F7A61;
-=======
-    --primary: #19365C;
-    --blue: #3266D5;
-    --blue-light: #EAF1FF;
-    --teal: #139B8A;
->>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636
     --page-bg: #F5F7FA;
     --white: #FFFFFF;
     --text: #202B3C;
@@ -343,22 +336,13 @@ body {
 }
 
 .stat-icon.blue {
-<<<<<<< HEAD
     background: #F4EBD3;
     color: #B8923A;
-=======
-    background: #EAF1FF;
-    color: #3266D5;
->>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636
 }
 
 .stat-icon.teal {
     background: #E5F7F4;
-<<<<<<< HEAD
     color: #1F7A61;
-=======
-    color: #139B8A;
->>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636
 }
 
 .stat-icon.orange {
@@ -393,11 +377,7 @@ body {
 
 .empty-chart > i {
     font-size: 42px;
-<<<<<<< HEAD
     color: #D9D3C3;
-=======
-    color: #A7B9D5;
->>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636
     margin-bottom: 12px;
 }
 
@@ -464,7 +444,6 @@ body {
 
 .empty-activity i {
     font-size: 25px;
-<<<<<<< HEAD
     color: #D9D3C3;
 }
 
@@ -504,8 +483,3 @@ body {
 .fos-box { border: 1px dashed var(--blue); background: var(--blue-light); border-radius: 12px; padding: 1.1rem 1.25rem; }
 .fos-title { font-weight: 700; color: var(--primary); margin-bottom: .9rem; }
 
-=======
-    color: #A7B9D5;
-}
-
->>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636

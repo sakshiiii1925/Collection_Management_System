@@ -7,13 +7,23 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class EmployeeOfficeDetail extends Model
 {
-<<<<<<< HEAD
     /** Allowed employee types (BOS = Back Office Staff, FOS = Field Officer, TCO = Tele Caller, TLD = Team Leader). */
     public const TYPES = ['BOS', 'FOS', 'TCO', 'TLD'];
 
     public const PAY_TYPES = ['Commission', 'Salary + Commission'];
 
-    public const FIRMS = ['CONSULTANT', 'ODFC'];
+    public const DESIGNATIONS = [
+        'HR Executive', 'HR Manager', 'TCO Manager', 'Teller (Cashier)', 'TCO', 'Team Leader',
+        'Product Manager', 'Administrator', 'FOS', 'Manager', 'Branch Manager', 'Recovery Officer',
+        'MD', 'Critical Coordinator',
+    ];
+
+    public const OCCUPATIONS = [
+        'Farmer', 'Business', 'Housewife', 'Private Job', 'Government Job', 'Self Employed',
+        'Teacher', 'Driver', 'Labour', 'Student', 'Retired', 'Other',
+    ];
+
+    public const FIRMS = ['OM CONSULTANT', 'ODFC'];
 
     public const FINANCES = ['AU', 'BAJAJ', 'HDB', 'HDFC', 'IDFC', 'KOTAK', 'L&T', 'THE BARAMATI BANK', 'TVS FINANCE'];
 
@@ -77,14 +87,6 @@ class EmployeeOfficeDetail extends Model
         'team_leader_name',
         'product_manager_name',
         'telecaller_name',
-=======
-    protected $fillable = [
-        'employee_id',
-        'employee_type',
-        'salary',
-        'commission',
-        'firm_name',
->>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636
         'branch_name',
         'area_name',
         'department',
@@ -127,8 +129,4 @@ class EmployeeOfficeDetail extends Model
     {
         return $this->belongsTo(User::class, 'document_approved_by');
     }
-<<<<<<< HEAD
 }
-=======
-}
->>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636

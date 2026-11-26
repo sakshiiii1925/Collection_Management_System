@@ -76,4 +76,11 @@ public function employee(): HasOne
 {
     return $this->hasOne(Employee::class);
 }
+
+    /** Active employees of the given office types (e.g. ['FOS','TCO']), for allocation / collector dropdowns. */
+    public function scopeOfType($query, array $types)
+    {
+        return $query->where('employee_status', 'active')
+            ->whereHas('officeDetails', fn ($q) => $q->whereIn('employee_type', $types));
+    }
 }

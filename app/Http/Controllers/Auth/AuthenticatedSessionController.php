@@ -41,10 +41,7 @@ class AuthenticatedSessionController extends Controller
             $loginSuccessful = Auth::attempt([
                 'email' => strtolower($identifier),
                 'password' => $password,
-<<<<<<< HEAD
                 'is_active' => true,
-=======
->>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636
             ], $remember);
 
         } else {
@@ -59,10 +56,7 @@ class AuthenticatedSessionController extends Controller
             // Find the user linked to an active employee
             $user = User::query()
                 ->where('mobile_number', $identifier)
-<<<<<<< HEAD
                 ->where('is_active', true)
-=======
->>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636
                 ->whereHas('employee', function ($query) {
                     $query->where('employee_status', 'active');
                 })
@@ -110,8 +104,4 @@ $redirectRoute = Auth::user()->dashboardRoute();
 
         return redirect()->route('login');
     }
-<<<<<<< HEAD
 }
-=======
-}
->>>>>>> 55273f24257cdb80a73d383b3c5d8a0784788636
