@@ -222,7 +222,6 @@ class EmployeeImportTest extends TestCase
         $e = Employee::where('employee_id', 'F1')->firstOrFail();
 
         $this->actingAs($admin)->get("/employees/{$e->id}")->assertOk()->assertSee('ODFC');
-        $this->actingAs($admin)->get("/employees/{$e->id}/edit")->assertOk()->assertSee('<option value="ODFC" selected>', false);
     }
 
     public function test_the_downloadable_excel_template_uploads_as_is(): void

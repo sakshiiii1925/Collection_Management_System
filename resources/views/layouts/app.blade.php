@@ -39,10 +39,16 @@
 
                 @if(auth()->user()->can('employees.view'))
                 <a href="{{ route('employees.index') }}"
-                    class="menu-item {{ request()->routeIs('employees.*') ? 'active' : '' }}">
+                    class="menu-item {{ request()->routeIs('employees.*', 'fos-mapping.*') ? 'active' : '' }}">
                     <i class="bi bi-people"></i>
                     <span>Employee Master</span>
                 </a>
+                @if(auth()->user()->can('fos.view') && request()->routeIs('employees.*', 'fos-mapping.*'))
+                <div class="menu-sub">
+                    <a href="{{ route('employees.index') }}" class="{{ request()->routeIs('employees.*') ? 'active' : '' }}">All Employees</a>
+                    <a href="{{ route('fos-mapping.index') }}" class="{{ request()->routeIs('fos-mapping.*') ? 'active' : '' }}">FOS Mapping</a>
+                </div>
+                @endif
                 @endif
 
                 @if(auth()->user()->can('agencies.view') || auth()->user()->can('branches.view'))
@@ -60,15 +66,8 @@
                 </a>
                 @endif
 
-                @if(auth()->user()->can('cases.view'))
-                <a href="{{ route('cases.index') }}" class="menu-item {{ request()->routeIs('cases.*') ? 'active' : '' }}">
-                    <i class="bi bi-briefcase"></i>
-                    <span>Cases</span>
-                </a>
-                @endif
-
                 @if(auth()->user()->can('allocations.view'))
-                <a href="{{ route('allocations.index') }}" class="menu-item {{ request()->routeIs('allocations.*') ? 'active' : '' }}">
+                <a href="{{ route('allocations.index') }}" class="menu-item {{ request()->routeIs('allocations.*', 'cases.*') ? 'active' : '' }}">
                     <i class="bi bi-folder2-open"></i>
                     <span>Allocation</span>
                 </a>

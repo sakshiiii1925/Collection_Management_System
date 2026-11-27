@@ -29,7 +29,7 @@
                 <div class="col-md-6 d-flex gap-2">
                     <button class="btn btn-primary"><i class="bi bi-upload me-1"></i> Import</button>
                     <a href="{{ route('cases.import.template') }}" class="btn btn-light border"><i class="bi bi-download me-1"></i> Download template</a>
-                    <a href="{{ route('cases.index') }}" class="btn btn-light border">Back</a>
+                    <a href="{{ route('allocations.index') }}" class="btn btn-light border">Back</a>
                 </div>
             </form>
             <hr>

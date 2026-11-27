@@ -5,10 +5,20 @@
 
 @section('content')
 <div class="container-fluid">
-    <div class="mb-4">
+    <div class="mb-4 d-flex justify-content-between align-items-start flex-wrap gap-2">
+      <div>
         <h4 class="fw-bold mb-1">Case Allocation</h4>
         <p class="text-muted mb-0">Assign cases to field officers (FOS) and tele-callers (TCO) &middot;
             <strong>{{ $unallocatedCount }}</strong> active case(s) unallocated</p>
+      </div>
+      <div class="d-flex gap-2">
+        @can('cases.create')
+            <a href="{{ route('cases.create') }}" class="btn btn-light border"><i class="bi bi-plus-lg me-1"></i> Add Case</a>
+        @endcan
+        @can('allocations.assign')
+            <a href="{{ route('allocations.import') }}" class="btn btn-primary"><i class="bi bi-upload me-1"></i> Upload Allocation File</a>
+        @endcan
+      </div>
     </div>
 
     @include('partials.flash')

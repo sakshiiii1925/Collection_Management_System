@@ -44,7 +44,7 @@
     @php
         $inr = fn ($v) => '₹' . number_format($v, 0);
         $kpis = [
-            ['Active Cases', $activeCases, $unallocatedCases . ' unallocated · ' . $totalCases . ' total', 'bi-briefcase', 'blue', auth()->user()->can('cases.view') ? route('cases.index') : null],
+            ['Active Cases', $activeCases, $unallocatedCases . ' unallocated · ' . $totalCases . ' total', 'bi-briefcase', 'blue', auth()->user()->can('allocations.view') ? route('allocations.index', ['allocation' => 'all']) : null],
             ['Outstanding', $inr($totalOutstanding), 'On active cases', 'bi-exclamation-circle', 'orange', null],
             ['Collected This Month', $inr($monthCollected), 'Today ' . $inr($todayCollected) . ' · ' . $collectionEfficiency . '% recovered', 'bi-cash-stack', 'green', auth()->user()->can('collections.view') ? route('collections.index') : null],
             ['Awaiting Verification', $pendingReceiptCount, $inr($pendingReceiptAmount) . ' in receipts', 'bi-patch-check', 'teal', auth()->user()->can('collections.view') ? route('collections.index', ['status' => 'pending']) : null],

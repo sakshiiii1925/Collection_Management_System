@@ -12,6 +12,12 @@
             </div>
 
             <div class="d-flex gap-2">
+                @can('fos.view')
+                <a href="{{ route('fos-mapping.index') }}" class="btn btn-outline-primary">
+                    <i class="bi bi-diagram-3 me-1"></i> FOS Mapping
+                </a>
+                @endcan
+
                 @can('employees.import')
                 <a href="{{ route('employees.import') }}" class="btn btn-outline-primary">
                     <i class="bi bi-cloud-upload me-1"></i> Upload Employees

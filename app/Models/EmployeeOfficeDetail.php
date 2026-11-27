@@ -41,13 +41,24 @@ class EmployeeOfficeDetail extends Model
     ];
 
     /** Product choices (same finance products as departments; edit if your list differs). */
-    public const PRODUCTS = self::DEPARTMENTS;
+    public const PRODUCTS = [
+        'AUTO', 'BL', 'CC', 'CDPC', 'CTG', 'HL', 'LAP', 'MBL', 'MUDRA', 'PL', 'TW', 'WHEELS',
+        'WOFF-AUTO', 'WOFF-BL', 'WOFF-CC', 'WOFF-CTG', 'WOFF-PL', 'WOFF-TW',
+    ];
 
     /** Finance companies an FOS can be mapped to. */
     /** Names of employees of a given type (TLD / TCO) for the FOS mapping dropdowns. */
     public static function namesByType(string $type): array
     {
         return Employee::whereHas('officeDetails', fn ($q) => $q->where('employee_type', $type))
+            ->orderBy('name_as_per_aadhaar')->pluck('name_as_per_aadhaar')->filter()->values()->all();
+    }
+
+    /** Names of employees who are managers (Manager role on their login, or designation Manager). */
+    public static function managerNames(): array
+    {
+        return Employee::where(fn ($q) => $q->where('designation', 'Manager')
+                ->orWhereHas('user.roles', fn ($r) => $r->where('name', 'Manager')))
             ->orderBy('name_as_per_aadhaar')->pluck('name_as_per_aadhaar')->filter()->values()->all();
     }
 
@@ -84,6 +95,7 @@ class EmployeeOfficeDetail extends Model
         'commission',
         'firm_name',
         'finance_name',
+        'manager_name',
         'team_leader_name',
         'product_manager_name',
         'telecaller_name',

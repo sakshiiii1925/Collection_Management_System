@@ -63,6 +63,11 @@ Route::middleware('auth')->group(function () {
     Route::view('/fos/dashboard', 'dashboard.fos')
         ->middleware('role_or_super_admin:FOS')
         ->name('fos.dashboard');
+    // HR Executive Dashboard
+    Route::get('/hr-executive/dashboard', \App\Http\Controllers\HrDashboardController::class)
+        ->middleware('role_or_super_admin:HR Executive')
+        ->name('hr-executive.dashboard');
+
     // TEAM LEADER Dashboard
 
     Route::view('/team-leader/dashboard', 'dashboard.team-leader')
@@ -104,6 +109,9 @@ Route::middleware('auth')->group(function () {
         ->parameters(['cases' => 'case']);
 
     // ---- Allocation (permissions are enforced inside the controller) ----
+    Route::get('/allocations/import', [\App\Http\Controllers\AllocationImportController::class, 'form'])->name('allocations.import');
+    Route::post('/allocations/import', [\App\Http\Controllers\AllocationImportController::class, 'import'])->name('allocations.import.store');
+    Route::get('/allocations/import/template', [\App\Http\Controllers\AllocationImportController::class, 'template'])->name('allocations.import.template');
     Route::get('/allocations', [AllocationController::class, 'index'])->name('allocations.index');
     Route::post('/allocations/assign', [AllocationController::class, 'assign'])->name('allocations.assign');
     Route::post('/allocations/{allocation}/release', [AllocationController::class, 'release'])->name('allocations.release');
@@ -122,6 +130,11 @@ Route::middleware('auth')->group(function () {
     Route::post('/collections/{receipt}/verify', [CollectionReceiptController::class, 'verify'])->name('collections.verify');
     Route::post('/collections/{receipt}/reject', [CollectionReceiptController::class, 'reject'])->name('collections.reject');
     Route::delete('/collections/{receipt}', [CollectionReceiptController::class, 'destroy'])->name('collections.destroy');
+
+    // FOS assignment list (manager / TCO / product manager / product)
+    Route::get('/fos-mapping', [\App\Http\Controllers\FosMappingController::class, 'index'])->name('fos-mapping.index');
+    Route::get('/fos-mapping/{employee}/edit', [\App\Http\Controllers\FosMappingController::class, 'edit'])->name('fos-mapping.edit');
+    Route::put('/fos-mapping/{employee}', [\App\Http\Controllers\FosMappingController::class, 'update'])->name('fos-mapping.update');
 
     // Employee Login Creation
     Route::post(

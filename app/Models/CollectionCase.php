@@ -28,6 +28,7 @@ class CollectionCase extends Model
         'case_no', 'agency_id', 'branch_id', 'finance_name', 'product', 'loan_account_no',
         'customer_name', 'mobile', 'alternate_mobile', 'address', 'city', 'pincode',
         'outstanding_amount', 'emi_amount', 'dpd', 'bucket', 'status', 'last_follow_up_on', 'created_by',
+        'allocation_date', 'lot_no', 'pos_amount', 'mad_amount', 'bank_status', 'source_case_status', 'import_data',
     ];
 
     protected function casts(): array
@@ -37,6 +38,10 @@ class CollectionCase extends Model
             'emi_amount' => 'decimal:2',
             'dpd' => 'integer',
             'last_follow_up_on' => 'date',
+            'allocation_date' => 'date',
+            'pos_amount' => 'decimal:2',
+            'mad_amount' => 'decimal:2',
+            'import_data' => 'array',
         ];
     }
 

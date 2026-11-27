@@ -622,24 +622,6 @@
                         @include('employees.partials_select', ['name' => 'office_designation', 'options' => \App\Models\EmployeeOfficeDetail::DESIGNATIONS, 'selected' => old('office_designation'), 'placeholder' => 'Select Designation'])
                     </div>
 
-                    {{-- FOS mapping: shown only when Employee Type = FOS --}}
-                    <div class="col-12 fos-mapping" style="display:none">
-                        <div class="fos-box">
-                            <div class="fos-title"><i class="bi bi-diagram-3 me-2"></i>FOS Mapping</div>
-                            <div class="row g-3">
-                                <div class="col-md-4"><label class="form-label">Finance Name</label>
-                                    @include('employees.partials_select', ['name' => 'finance_name', 'options' => \App\Models\EmployeeOfficeDetail::FINANCES, 'selected' => old('finance_name'), 'placeholder' => 'Select Finance'])</div>
-                                <div class="col-md-4"><label class="form-label">Team Leader Name</label>
-                                    @include('employees.partials_select', ['name' => 'team_leader_name', 'options' => \App\Models\EmployeeOfficeDetail::namesByType('TLD'), 'selected' => old('team_leader_name'), 'placeholder' => 'Select Team Leader'])</div>
-                                <div class="col-md-4"><label class="form-label">Product Manager Name</label>
-                                    @include('employees.partials_select', ['name' => 'product_manager_name', 'options' => \App\Models\EmployeeOfficeDetail::productManagerNames(), 'selected' => old('product_manager_name'), 'placeholder' => 'Select Product Manager'])</div>
-                                <div class="col-md-4"><label class="form-label">Telecaller Name</label>
-                                    @include('employees.partials_select', ['name' => 'telecaller_name', 'options' => \App\Models\EmployeeOfficeDetail::namesByType('TCO'), 'selected' => old('telecaller_name'), 'placeholder' => 'Select Telecaller'])</div>
-                            </div>
-                        </div>
-                    </div>
-
-
                     <div class="col-md-4">
                         <label class="form-label">PF Number</label>
                         <input type="text" name="pf_number" class="form-control">
@@ -758,14 +740,5 @@
     </div>
 
 
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-    var type = document.querySelector('select[name="employee_type"]');
-    var box = document.querySelector('.fos-mapping');
-    if (!type || !box) return;
-    function toggle() { box.style.display = type.value === 'FOS' ? '' : 'none'; }
-    type.addEventListener('change', toggle); toggle();
-});
-</script>
 
 @endsection

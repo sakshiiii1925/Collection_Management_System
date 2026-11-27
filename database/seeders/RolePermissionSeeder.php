@@ -24,6 +24,7 @@ class RolePermissionSeeder extends Seeder
             'TCO',
             'FOS',
             'TEAM LEADER',
+            'HR Executive',
         ];
 
         // Ensure all required roles exist.
@@ -65,6 +66,17 @@ class RolePermissionSeeder extends Seeder
                 'roles.view',
                 'permissions.view',
                 'audit_logs.view',
+            ],
+
+            'HR Executive' => [
+                'dashboard.view',
+                'employees.view',
+                'employees.create',
+                'employees.edit',
+                'employees.import',
+                'employees.export',
+                'employee_documents.view',
+                'employee_documents.upload',
             ],
 
             'Branch Manager' => [

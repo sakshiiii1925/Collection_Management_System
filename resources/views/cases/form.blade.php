@@ -97,7 +97,7 @@
         </div>
         <div class="card-footer bg-white d-flex gap-2">
             <button class="btn btn-primary"><i class="bi bi-check-lg me-1"></i> Save</button>
-            <a href="{{ $case->exists ? route('cases.show', $case) : route('cases.index') }}" class="btn btn-light border">Cancel</a>
+            <a href="{{ $case->exists ? route('cases.show', $case) : route('allocations.index') }}" class="btn btn-light border">Cancel</a>
         </div>
     </form>
 </div>

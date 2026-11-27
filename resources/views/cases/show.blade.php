@@ -20,7 +20,7 @@
             @can('cases.edit')
                 <a href="{{ route('cases.edit', $case) }}" class="btn btn-light border"><i class="bi bi-pencil me-1"></i> Edit</a>
             @endcan
-            <a href="{{ route('cases.index') }}" class="btn btn-light border">Back</a>
+            <a href="{{ route('allocations.index') }}" class="btn btn-light border">Back</a>
         </div>
     </div>
 

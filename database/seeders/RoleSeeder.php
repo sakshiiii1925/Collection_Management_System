@@ -21,6 +21,7 @@ class RoleSeeder extends Seeder
             'TCO',
             'FOS',
             'TEAM LEADER',
+            'HR Executive',
         ];
 
         foreach ($roles as $role) {

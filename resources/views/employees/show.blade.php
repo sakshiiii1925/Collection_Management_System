@@ -336,6 +336,7 @@
                         'Salary / Commission' => $office->salary_commission,
                         'Firm Name' => $office->firm_name,
                         'Finance' => $office->finance_name,
+                        'Manager' => $office->manager_name,
                         'Team Leader' => $office->team_leader_name,
                         'Product Manager' => $office->product_manager_name,
                         'Telecaller' => $office->telecaller_name,

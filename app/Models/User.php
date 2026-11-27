@@ -41,6 +41,7 @@ class User extends Authenticatable
         'TCO' => 'tco.dashboard',
         'FOS' => 'fos.dashboard',
         'TEAM LEADER' => 'team-leader.dashboard',
+        'HR Executive' => 'hr-executive.dashboard',
     ];
 
     public function isSuperAdmin(): bool

@@ -1,0 +1,134 @@
+<?php
+
+namespace App\Support;
+
+use DOMDocument;
+use ZipArchive;
+
+/** Reads the first sheet of a CSV / TSV / XLSX upload into rows keyed by normalised header. */
+class SheetReader
+{
+    public static function normalizeHeader($value): string
+    {
+        $value = preg_replace('/^\xEF\xBB\xBF/', '', (string) $value);
+
+        return preg_replace('/[^a-z0-9_]/', '', preg_replace('/[\s\-]+/', '_', strtolower(trim($value))));
+    }
+
+    public static function read(string $path, string $extension): array
+    {
+        return strtolower($extension) === 'xlsx' ? self::readXlsx($path) : self::readDelimited($path);
+    }
+
+    private static function readDelimited(string $path): array
+    {
+        $handle = fopen($path, 'r');
+        if (! $handle) {
+            throw new \RuntimeException('Unable to read the uploaded file.');
+        }
+        $first = (string) fgets($handle);
+        rewind($handle);
+        $delimiter = substr_count($first, "\t") > substr_count($first, ',') ? "\t" : (substr_count($first, ';') > substr_count($first, ',') ? ';' : ',');
+
+        $headers = array_map([self::class, 'normalizeHeader'], fgetcsv($handle, 0, $delimiter) ?: []);
+        $rows = [];
+        while (($values = fgetcsv($handle, 0, $delimiter)) !== false) {
+            if (count(array_filter($values, fn ($v) => trim((string) $v) !== '')) === 0) {
+                continue;
+            }
+            $mapped = [];
+            foreach ($headers as $i => $h) {
+                if ($h !== '') {
+                    $mapped[$h] = trim((string) ($values[$i] ?? ''));
+                }
+            }
+            $rows[] = $mapped;
+        }
+        fclose($handle);
+
+        return $rows;
+    }
+
+    private static function readXlsx(string $path): array
+    {
+        if (! class_exists(ZipArchive::class) || ! class_exists(DOMDocument::class)) {
+            throw new \RuntimeException('XLSX upload needs the PHP zip and xml extensions. Enable them, or upload a CSV file.');
+        }
+        $zip = new ZipArchive();
+        if ($zip->open($path) !== true) {
+            throw new \RuntimeException('Invalid XLSX file.');
+        }
+        $shared = [];
+        if (($xml = $zip->getFromName('xl/sharedStrings.xml')) !== false) {
+            $doc = new DOMDocument();
+            $doc->loadXML($xml, LIBXML_NONET | LIBXML_NOBLANKS);
+            foreach ($doc->getElementsByTagName('si') as $si) {
+                $t = '';
+                foreach ($si->getElementsByTagName('t') as $node) {
+                    $t .= $node->textContent;
+                }
+                $shared[] = $t;
+            }
+        }
+        $sheet = $zip->getFromName('xl/worksheets/sheet1.xml');
+        $zip->close();
+        if ($sheet === false) {
+            throw new \RuntimeException('The workbook has no first worksheet.');
+        }
+        $doc = new DOMDocument();
+        $doc->loadXML($sheet, LIBXML_NONET | LIBXML_NOBLANKS);
+
+        $matrix = [];
+        foreach ($doc->getElementsByTagName('row') as $rowNode) {
+            $line = [];
+            foreach ($rowNode->getElementsByTagName('c') as $cell) {
+                preg_match('/^[A-Z]+/', $cell->getAttribute('r'), $m);
+                $col = 0;
+                foreach (str_split($m[0] ?? 'A') as $ch) {
+                    $col = $col * 26 + (ord($ch) - 64);
+                }
+                $col--;
+                $type = $cell->getAttribute('t');
+                $value = '';
+                if ($type === 'inlineStr') {
+                    foreach ($cell->getElementsByTagName('t') as $t) {
+                        $value .= $t->textContent;
+                    }
+                } else {
+                    $v = $cell->getElementsByTagName('v')->item(0);
+                    $value = $v?->textContent ?? '';
+                    if ($type === 's') {
+                        $value = $shared[(int) $value] ?? '';
+                    }
+                }
+                $line[$col] = $value;
+            }
+            if ($line) {
+                $max = max(array_keys($line));
+                $dense = [];
+                for ($i = 0; $i <= $max; $i++) {
+                    $dense[$i] = $line[$i] ?? '';
+                }
+                $matrix[] = $dense;
+            }
+        }
+        if (! $matrix) {
+            return [];
+        }
+        $headers = array_map([self::class, 'normalizeHeader'], $matrix[0]);
+        $rows = [];
+        foreach (array_slice($matrix, 1) as $line) {
+            $values = [];
+            foreach ($headers as $i => $h) {
+                if ($h !== '') {
+                    $values[$h] = trim((string) ($line[$i] ?? ''));
+                }
+            }
+            if (count(array_filter($values, fn ($v) => $v !== ''))) {
+                $rows[] = $values;
+            }
+        }
+
+        return $rows;
+    }
+}

@@ -483,3 +483,9 @@ body {
 .fos-box { border: 1px dashed var(--blue); background: var(--blue-light); border-radius: 12px; padding: 1.1rem 1.25rem; }
 .fos-title { font-weight: 700; color: var(--primary); margin-bottom: .9rem; }
 
+
+/* sub-menu under Employee Master */
+.menu-sub { margin: 2px 0 6px 18px; padding-left: 14px; border-left: 1px solid rgba(255,255,255,.18); }
+.menu-sub a { display: block; padding: 7px 10px; font-size: 13px; color: #c8d8d2; border-radius: 6px; text-decoration: none; }
+.menu-sub a:hover { color: #fff; background: rgba(255,255,255,.07); }
+.menu-sub a.active { color: #fff; font-weight: 600; }
