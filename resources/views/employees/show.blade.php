@@ -62,9 +62,9 @@
                             {{ ucfirst($employee->employee_status) }}
                         </span>
 
-                        @if($employee->product)
+                        @if($employee->officeDetails?->area_name)
                             <span class="badge bg-light text-dark border">
-                                {{ $employee->product }}
+                                {{ $employee->officeDetails->area_name }}
                             </span>
                         @endif
                     </div>

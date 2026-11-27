@@ -175,7 +175,7 @@
                                 <th>Employee ID</th>
                                 <th>Employee Name</th>
                                 <th>Mobile</th>
-                                <th>Product</th>
+                                <th>Area</th>
                                 <th>Designation</th>
                                 <th>Joining Date</th>
                                 <th>Status</th>
@@ -204,7 +204,7 @@
                                                     </td>
 
                                                     <td>
-                                                        {{ $employee->product ?? '-' }}
+                                                        {{ $employee->officeDetails?->area_name ?: '-' }}
                                                     </td>
 
                                                     <td>
