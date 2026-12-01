@@ -25,7 +25,9 @@ class HrExecutiveRoleTest extends TestCase
         $this->get('/hr-executive/dashboard')->assertOk()->assertSee('HR Executive Dashboard');
         $this->get('/employees')->assertOk();
         $this->get('/employees/create')->assertOk()->assertSee('WOFF-TW');
-        $this->get('/manager/dashboard')->assertRedirect();
+        // HR Executive may view every role dashboard (view-only); no management screens
+        $this->get('/manager/dashboard')->assertOk();
+        $this->get('/fos/dashboard')->assertOk();
         $this->get('/role-permissions')->assertRedirect();
         $this->assertContains('MUDRA', EmployeeOfficeDetail::PRODUCTS);
         $this->assertCount(18, EmployeeOfficeDetail::PRODUCTS);

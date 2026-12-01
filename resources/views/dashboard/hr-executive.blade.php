@@ -9,6 +9,16 @@
     <p class="page-subtitle mb-0">Welcome, {{ auth()->user()->name }} – Employee records and onboarding</p>
 </div>
 
+<div class="content-card mb-3">
+    <h6 class="fw-bold mb-1">Role Dashboards</h6>
+    <p class="text-muted small mb-3">View-only access to every role's dashboard.</p>
+    <div class="d-flex flex-wrap gap-2">
+        @foreach(['manager.dashboard' => 'Manager', 'branch-manager.dashboard' => 'Branch Manager', 'product-manager.dashboard' => 'Product Manager', 'tco-manager.dashboard' => 'TCO Manager', 'team-leader.dashboard' => 'Team Leader', 'fos.dashboard' => 'FOS', 'tco.dashboard' => 'Tele Caller (TCO)'] as $rt => $lbl)
+            <a href="{{ route($rt) }}" class="btn btn-light border btn-sm">{{ $lbl }}</a>
+        @endforeach
+    </div>
+</div>
+
 <div class="row g-3 mb-3">
     @foreach([
         ['Total Employees', $total, $active . ' active · ' . $inactive . ' inactive', 'bi-people', 'blue'],

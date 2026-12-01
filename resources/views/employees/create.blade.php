@@ -58,7 +58,7 @@
 
                         <div class="col-md-4">
                             <label class="form-label">Product</label>
-                            @include('employees.partials_select', ['name' => 'product', 'options' => \App\Models\EmployeeOfficeDetail::PRODUCTS, 'selected' => old('product'), 'placeholder' => 'Select Product'])
+                            @include('employees.partials_product_multi', ['selected' => old('product')])
                         </div>
 
                         <div class="col-md-4">

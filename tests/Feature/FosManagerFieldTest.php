@@ -35,11 +35,18 @@ class FosManagerFieldTest extends TestCase
         $this->get("/fos-mapping/{$f->id}/edit")->assertOk()->assertSee('Meena Manager');
         $this->get("/fos-mapping/{$nonFos->id}/edit")->assertNotFound();
 
-        $this->put("/fos-mapping/{$f->id}", ['finance_name' => 'HDFC', 'manager_name' => 'Meena Manager', 'telecaller_name' => 'Sita'])
+        $this->put("/fos-mapping/{$f->id}", ['finance_name' => 'HDFC', 'manager_name' => 'Meena Manager', 'telecaller_name' => 'Sita', 'product' => ['MUDRA', 'AUTO']])
             ->assertRedirect('/fos-mapping');
         $o = $f->fresh()->officeDetails;
         $this->assertSame('Meena Manager', $o->manager_name);
         $this->assertSame('HDFC', $o->finance_name);
+        $this->assertSame('MUDRA,AUTO', $f->fresh()->product);
+        $this->assertSame(['MUDRA', 'AUTO'], $f->fresh()->product_list);
+        $this->get("/fos-mapping/{$f->id}/edit")->assertOk()->assertSee('name="product[]" value="MUDRA" checked', false)->assertSee('name="product[]" value="AUTO" checked', false)->assertSee('WOFF-TW');
+        $this->get('/fos-mapping?product=MUDRA')->assertOk()->assertSee('Fos One');
+        $this->get('/fos-mapping?product=AUTO')->assertOk()->assertSee('Fos One'); // second product of the list also matches
+        $this->get('/fos-mapping?product=BL')->assertOk()->assertDontSee('Fos One');
+        $this->get('/fos-mapping?product=PL')->assertOk()->assertDontSee('Fos One');
 
         // Editing the employee itself must not wipe the mapping
         $this->get("/employees/{$f->id}")->assertOk()->assertSee('Meena Manager');

@@ -442,6 +442,7 @@
                                             <option value="TCO">TCO</option>
                                             <option value="FOS">FOS</option>
                                             <option value="TEAM LEADER">TEAM LEADER</option>
+                                            <option value="HR Executive">HR Executive</option>
 
                                         </select>
 

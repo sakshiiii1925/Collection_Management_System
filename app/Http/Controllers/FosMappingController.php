@@ -23,7 +23,7 @@ class FosMappingController extends Controller
                     ->when($request->filled('telecaller_name'), fn ($w) => $w->where('telecaller_name', $request->telecaller_name))
                     ->when($request->filled('product_manager_name'), fn ($w) => $w->where('product_manager_name', $request->product_manager_name));
             })
-            ->when($request->filled('product'), fn ($q) => $q->where('product', $request->product))
+            ->when($request->filled('product'), fn ($q) => $q->handlesProduct($request->product))
             ->when($request->filled('search'), function ($q) use ($request) {
                 $t = '%' . trim($request->search) . '%';
                 $q->where(fn ($w) => $w->where('name_as_per_aadhaar', 'like', $t)->orWhere('employee_id', 'like', $t));
@@ -80,8 +80,12 @@ class FosMappingController extends Controller
             'team_leader_name' => ['nullable', 'string', 'max:150'],
             'product_manager_name' => ['nullable', 'string', 'max:150'],
             'telecaller_name' => ['nullable', 'string', 'max:150'],
+            'product' => ['nullable', 'array'],
+            'product.*' => ['string', 'in:' . implode(',', EmployeeOfficeDetail::PRODUCTS)],
         ]);
 
+        $employee->update(['product' => $data['product'] ?? null]);
+        unset($data['product']);
         $employee->officeDetails()->update(array_map(fn ($v) => $v === '' ? null : $v, $data));
 
         return redirect()->route('fos-mapping.index')->with('success', 'FOS mapping updated for ' . $employee->name_as_per_aadhaar . '.');

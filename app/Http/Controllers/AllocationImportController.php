@@ -112,9 +112,10 @@ class AllocationImportController extends Controller implements HasMiddleware
                 continue;
             }
 
-            $bkt = $this->num($r['bkt'] ?? '');
-            $dpd = $this->num($r['current_dpd'] ?? '') ?? $this->num($r['dpd'] ?? '') ?? $this->dpdForBucket($bkt);
-            $bucket = $bkt !== null ? $this->bucketLabel((int) $bkt) : CollectionCase::bucketFor((int) $dpd);
+            $parsed = $this->parseBucket($r['bkt'] ?? '');
+            $dpd = $this->num($r['current_dpd'] ?? '') ?? $this->num($r['dpd'] ?? '')
+                ?? ($parsed === null || $parsed === CollectionCase::WRITE_OFF ? 0 : $this->dpdForBucket((float) $parsed));
+            $bucket = $parsed ?? CollectionCase::bucketFor((int) $dpd);
             $due = $this->num($r['total_due_amount'] ?? '');
             $pos = $this->num($r['pos'] ?? '');
 
@@ -167,14 +168,16 @@ class AllocationImportController extends Controller implements HasMiddleware
                     $stats['created']++;
                 }
 
-                foreach (['FOS' => 'fos_emp_id', 'TCO' => 'tco_emp_id'] as $type => $col) {
-                    $code = $this->empCode($r[$col] ?? '');
+                // Emp Id column, or the "1897  NAME" style Fos Name / Tele Caller columns
+                foreach (['FOS' => ['fos_emp_id', 'fos_name'], 'TCO' => ['tco_emp_id', 'tele_caller']] as $type => $cols) {
+                    $raw = ($r[$cols[0]] ?? '') !== '' ? $r[$cols[0]] : ($r[$cols[1]] ?? '');
+                    $code = $this->empCode(preg_match('/^\s*(\d+)/', (string) $raw, $m) ? $m[1] : $raw);
                     if ($code === '') {
                         continue;
                     }
                     $employeeId = $employees[$type][$code] ?? null;
                     if (! $employeeId) {
-                        $problems[] = "Row {$line}: {$type} Emp Id \"{$r[$col]}\" is not an active {$type} in Employee Master – case saved without a {$type}.";
+                        $problems[] = "Row {$line}: {$type} \"{$raw}\" is not an active {$type} in Employee Master – case saved without a {$type}.";
 
                         continue;
                     }
@@ -286,17 +289,30 @@ class AllocationImportController extends Controller implements HasMiddleware
         return null;
     }
 
-    private function bucketLabel(int $bkt): string
+    /** "1", "BKT-3", "7+", "BKT-X" (current), "WOFF" (write off) => '0'..'7' / 'WOFF'; null if unreadable. */
+    private function parseBucket($v): ?string
     {
-        return match (true) {
-            $bkt <= 0 => 'Current', $bkt === 1 => '1-30', $bkt === 2 => '31-60', $bkt === 3 => '61-90', default => '90+',
-        };
+        $v = strtoupper(trim((string) $v));
+        if ($v === '') {
+            return null;
+        }
+        if (str_starts_with($v, 'WOFF') || str_starts_with($v, 'WRITE')) {
+            return CollectionCase::WRITE_OFF;
+        }
+        if (preg_match('/^(?:BKT-?)?X$/', $v)) {
+            return '0';
+        }
+        if (preg_match('/^(?:BKT-?)?(\d+)(?:\.0+)?\+?$/', $v, $m)) {
+            return (string) min((int) $m[1], 7);
+        }
+
+        return null;
     }
 
     private function dpdForBucket(?float $bkt): int
     {
         return match (true) {
-            $bkt === null || $bkt <= 0 => 0, $bkt == 1 => 1, $bkt == 2 => 31, $bkt == 3 => 61, default => 91,
+            $bkt === null || $bkt <= 0 => 0, default => (int) (($bkt - 1) * 30 + 1), // 1=>1, 2=>31 ... 7=>181
         };
     }
 

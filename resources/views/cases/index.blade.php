@@ -40,7 +40,7 @@
                     <select name="bucket" class="form-select">
                         <option value="">All buckets</option>
                         @foreach(\App\Models\CollectionCase::BUCKETS as $b)
-                            <option value="{{ $b }}" @selected(request('bucket') === $b)>{{ $b }} DPD</option>
+                            <option value="{{ $b }}" @selected(request('bucket') === $b)>Bucket {{ $b }} ({{ \App\Models\CollectionCase::bucketRange($b) }})</option>
                         @endforeach
                     </select>
                 </div>

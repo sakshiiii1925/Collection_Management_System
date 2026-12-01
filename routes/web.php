@@ -33,35 +33,40 @@ Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])
 Route::middleware('auth')->group(function () {
 
     // Super Admin Dashboard
-    Route::view('/', 'dashboard.index')
+    Route::get('/', \App\Http\Controllers\ManagerDashboardController::class)
         ->middleware('role_or_super_admin:Super Admin')
         ->name('dashboard');
     // Manager Dashboard
     Route::get('/manager/dashboard', \App\Http\Controllers\ManagerDashboardController::class)
-        ->middleware('role_or_super_admin:Manager')
+        ->middleware('role_or_super_admin:Manager,HR Executive')
         ->name('manager.dashboard');
 
     // Branch Manager Dashboard
-    Route::view('/branch-manager/dashboard', 'dashboard.branch-manager')
-        ->middleware('role_or_super_admin:Branch Manager')
+    Route::get('/branch-manager/dashboard', [\App\Http\Controllers\RoleDashboardController::class, 'show'])
+        ->defaults('type', 'branch-manager')
+        ->middleware('role_or_super_admin:Branch Manager,HR Executive')
         ->name('branch-manager.dashboard');
 
     // Product Manager Dashboard
-    Route::view('/product-manager/dashboard', 'dashboard.product-manager')
-        ->middleware('role_or_super_admin:Product Manager')
+    Route::get('/product-manager/dashboard', [\App\Http\Controllers\RoleDashboardController::class, 'show'])
+        ->defaults('type', 'product-manager')
+        ->middleware('role_or_super_admin:Product Manager,HR Executive')
         ->name('product-manager.dashboard');
 
     // TCO Manager Dashboard
-    Route::view('/tco-manager/dashboard', 'dashboard.tco-manager')
-        ->middleware('role_or_super_admin:TCO Manager')
+    Route::get('/tco-manager/dashboard', [\App\Http\Controllers\RoleDashboardController::class, 'show'])
+        ->defaults('type', 'tco-manager')
+        ->middleware('role_or_super_admin:TCO Manager,HR Executive')
         ->name('tco-manager.dashboard');
 
-    Route::view('/tco/dashboard', 'dashboard.tco')
-        ->middleware('role_or_super_admin:TCO')
+    Route::get('/tco/dashboard', [\App\Http\Controllers\RoleDashboardController::class, 'show'])
+        ->defaults('type', 'tco')
+        ->middleware('role_or_super_admin:TCO,HR Executive')
         ->name('tco.dashboard');
 
-    Route::view('/fos/dashboard', 'dashboard.fos')
-        ->middleware('role_or_super_admin:FOS')
+    Route::get('/fos/dashboard', [\App\Http\Controllers\RoleDashboardController::class, 'show'])
+        ->defaults('type', 'fos')
+        ->middleware('role_or_super_admin:FOS,HR Executive')
         ->name('fos.dashboard');
     // HR Executive Dashboard
     Route::get('/hr-executive/dashboard', \App\Http\Controllers\HrDashboardController::class)
@@ -70,9 +75,10 @@ Route::middleware('auth')->group(function () {
 
     // TEAM LEADER Dashboard
 
-    Route::view('/team-leader/dashboard', 'dashboard.team-leader')
-    ->middleware('role_or_super_admin:TEAM LEADER')
-    ->name('team-leader.dashboard');
+    Route::get('/team-leader/dashboard', [\App\Http\Controllers\RoleDashboardController::class, 'show'])
+        ->defaults('type', 'team-leader')
+        ->middleware('role_or_super_admin:TEAM LEADER,HR Executive')
+        ->name('team-leader.dashboard');
 
     // Employee Photo
     Route::get('/employees/{id}/photo', [EmployeeController::class, 'photo'])
@@ -114,6 +120,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/allocations/import/template', [\App\Http\Controllers\AllocationImportController::class, 'template'])->name('allocations.import.template');
     Route::get('/allocations', [AllocationController::class, 'index'])->name('allocations.index');
     Route::post('/allocations/assign', [AllocationController::class, 'assign'])->name('allocations.assign');
+    Route::get('/allocations/reallocation', [AllocationController::class, 'reallocation'])->name('allocations.reallocation');
+    Route::post('/allocations/reallocate', [AllocationController::class, 'reallocate'])->name('allocations.reallocate');
     Route::post('/allocations/{allocation}/release', [AllocationController::class, 'release'])->name('allocations.release');
 
     // ---- Follow-ups ----

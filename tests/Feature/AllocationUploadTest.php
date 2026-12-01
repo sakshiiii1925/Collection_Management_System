@@ -58,7 +58,7 @@ class AllocationUploadTest extends TestCase
         $case = CollectionCase::where('case_no', '1010210000123456')->first();
         $this->assertNotNull($case);
         $this->assertEquals('21191.00', $case->outstanding_amount);   // Total Due blank -> Pos
-        $this->assertEquals('1-30', $case->bucket);
+        $this->assertEquals('1', $case->bucket);
         $this->assertEquals('2025-06-08', $case->allocation_date->toDateString());
         $this->assertEquals('9876543210', $case->mobile);
         $this->assertEquals('ROLLBACK', $case->source_case_status);

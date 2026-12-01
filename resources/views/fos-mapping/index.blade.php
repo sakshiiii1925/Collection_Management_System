@@ -44,7 +44,7 @@
                     <td><a href="{{ route('employees.show', $e) }}" class="text-decoration-none fw-semibold">{{ $e->name_as_per_aadhaar }}</a><br><small class="text-muted">{{ $e->employee_id }}</small></td>
                     <td>{{ $o?->branch_name ?: '-' }}<br><small class="text-muted">{{ $o?->area_name }}</small></td>
                     <td>{{ $o?->finance_name ?: '-' }}</td>
-                    <td>{{ $e->product ?: '-' }}</td>
+                    <td>@forelse($e->product_list as $pr)<span class="badge bg-light text-dark border me-1">{{ $pr }}</span>@empty - @endforelse</td>
                     <td>{!! $o?->manager_name ? e($o->manager_name) : $dash !!}</td>
                     <td>{!! $o?->team_leader_name ? e($o->team_leader_name) : $dash !!}</td>
                     <td>{!! $o?->product_manager_name ? e($o->product_manager_name) : $dash !!}</td>

@@ -34,6 +34,18 @@
                     <i class="bi bi-grid-1x2"></i>
                     <span>Dashboard</span>
                 </a>
+                @if(auth()->user()->hasAnyRole(['Super Admin', 'HR Executive']))
+                <div class="menu-sub">
+                    <a href="{{ route('manager.dashboard') }}" class="{{ request()->routeIs('manager.dashboard') ? 'active' : '' }}">Manager</a>
+                    <a href="{{ route('branch-manager.dashboard') }}" class="{{ request()->routeIs('branch-manager.dashboard') ? 'active' : '' }}">Branch Manager</a>
+                    <a href="{{ route('product-manager.dashboard') }}" class="{{ request()->routeIs('product-manager.dashboard') ? 'active' : '' }}">Product Manager</a>
+                    <a href="{{ route('tco-manager.dashboard') }}" class="{{ request()->routeIs('tco-manager.dashboard') ? 'active' : '' }}">TCO Manager</a>
+                    <a href="{{ route('team-leader.dashboard') }}" class="{{ request()->routeIs('team-leader.dashboard') ? 'active' : '' }}">Team Leader</a>
+                    <a href="{{ route('fos.dashboard') }}" class="{{ request()->routeIs('fos.dashboard') ? 'active' : '' }}">FOS</a>
+                    <a href="{{ route('tco.dashboard') }}" class="{{ request()->routeIs('tco.dashboard') ? 'active' : '' }}">Tele Caller</a>
+                    <a href="{{ route('hr-executive.dashboard') }}" class="{{ request()->routeIs('hr-executive.dashboard') ? 'active' : '' }}">HR Executive</a>
+                </div>
+                @endif
 
                 <div class="sidebar-label">MANAGEMENT</div>
 
@@ -71,6 +83,14 @@
                     <i class="bi bi-folder2-open"></i>
                     <span>Allocation</span>
                 </a>
+                @if(request()->routeIs('allocations.*', 'cases.*'))
+                <div class="menu-sub">
+                    <a href="{{ route('allocations.index') }}" class="{{ request()->routeIs('allocations.index', 'allocations.import*', 'cases.*') ? 'active' : '' }}">Allocation</a>
+                    @can('allocations.assign')
+                    <a href="{{ route('allocations.reallocation') }}" class="{{ request()->routeIs('allocations.reallocation') ? 'active' : '' }}">FOS Reallocation</a>
+                    @endcan
+                </div>
+                @endif
                 @endif
 
                 @if(auth()->user()->can('followups.view'))
@@ -213,7 +233,7 @@
             </section>
 
             <footer class="app-footer">
-                © {{ date('Y') }} Collection Pro. All rights reserved.
+                © {{ date('Y') }} Collection Pro. All rights reserved. &nbsp;·&nbsp; Release 1.0
             </footer>
 
         </main>

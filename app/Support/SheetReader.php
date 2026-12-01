@@ -30,7 +30,10 @@ class SheetReader
         rewind($handle);
         $delimiter = substr_count($first, "\t") > substr_count($first, ',') ? "\t" : (substr_count($first, ';') > substr_count($first, ',') ? ';' : ',');
 
-        $headers = array_map([self::class, 'normalizeHeader'], fgetcsv($handle, 0, $delimiter) ?: []);
+        do {
+            $headerRow = fgetcsv($handle, 0, $delimiter) ?: [];
+        } while ($headerRow !== [] && count(array_filter($headerRow, fn ($v) => trim((string) $v) !== '')) === 0 && ! feof($handle));
+        $headers = array_map([self::class, 'normalizeHeader'], $headerRow);
         $rows = [];
         while (($values = fgetcsv($handle, 0, $delimiter)) !== false) {
             if (count(array_filter($values, fn ($v) => trim((string) $v) !== '')) === 0) {
@@ -115,9 +118,17 @@ class SheetReader
         if (! $matrix) {
             return [];
         }
-        $headers = array_map([self::class, 'normalizeHeader'], $matrix[0]);
+        // Header row = first row with any text (files often start with blank rows)
+        $start = 0;
+        foreach ($matrix as $i => $line) {
+            if (count(array_filter($line, fn ($v) => trim((string) $v) !== '')) > 0) {
+                $start = $i;
+                break;
+            }
+        }
+        $headers = array_map([self::class, 'normalizeHeader'], $matrix[$start]);
         $rows = [];
-        foreach (array_slice($matrix, 1) as $line) {
+        foreach (array_slice($matrix, $start + 1) as $line) {
             $values = [];
             foreach ($headers as $i => $h) {
                 if ($h !== '') {

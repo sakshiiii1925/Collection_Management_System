@@ -77,6 +77,37 @@ public function employee(): HasOne
     return $this->hasOne(Employee::class);
 }
 
+    /** A FOS can work several products. They are stored comma-separated in the `product` column. */
+    protected function product(): \Illuminate\Database\Eloquent\Casts\Attribute
+    {
+        return \Illuminate\Database\Eloquent\Casts\Attribute::make(
+            set: function ($value) {
+                $list = is_array($value) ? $value : explode(',', (string) $value);
+                $list = array_values(array_unique(array_filter(array_map('trim', $list), 'strlen')));
+
+                return $list ? implode(',', $list) : null;
+            },
+        );
+    }
+
+    /** Products as an array, e.g. ['AUTO', 'BL']. */
+    public function getProductListAttribute(): array
+    {
+        return array_values(array_filter(array_map('trim', explode(',', (string) $this->product)), 'strlen'));
+    }
+
+    /** Restrict a query to employees handling the given product (works with comma-separated values). */
+    public function scopeHandlesProduct($query, string $product)
+    {
+        // portable (MySQL + SQLite): exact value, first, middle or last item of the comma-separated list
+        $esc = addcslashes($product, '%_\\');
+
+        return $query->where(fn ($w) => $w->where('product', $product)
+            ->orWhere('product', 'like', $esc . ',%')
+            ->orWhere('product', 'like', '%,' . $esc . ',%')
+            ->orWhere('product', 'like', '%,' . $esc));
+    }
+
     /** Active employees of the given office types (e.g. ['FOS','TCO']), for allocation / collector dropdowns. */
     public function scopeOfType($query, array $types)
     {

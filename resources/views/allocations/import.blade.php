@@ -41,7 +41,7 @@
             <ul class="mb-0">
                 <li><strong>Loan No</strong> is the case number. If it already exists the case is <em>updated</em>; otherwise it is created. Format this column as <strong>Text</strong> in Excel, otherwise long numbers turn into <code>1.01021E+15</code> and the row is rejected.</li>
                 <li><strong>Fos Emp Id</strong> / <strong>Tco Emp Id</strong> must match the Employee ID of an <em>active</em> FOS / TCO in Employee Master. A new person replaces the earlier one.</li>
-                <li><strong>Total Due Amount</strong> is the amount to recover; if it is blank, <strong>Pos</strong> is used. <strong>Bkt</strong> sets the bucket (0 Current, 1 = 1-30, 2 = 31-60, 3 = 61-90, 4+ = 90+).</li>
+                <li><strong>Total Due Amount</strong> is the amount to recover; if it is blank, <strong>Pos</strong> is used. <strong>Bkt</strong> sets the bucket: 1 to 7 (also read from BKT-1 … BKT-6, 7+), BKT-X = 0 (current), WOFF = written-off loan.</li>
                 <li><strong>Branch</strong> must match a branch name or code in Agency &amp; Branch. All other columns are stored with the case.</li>
                 <li>Only <strong>Loan No</strong> and <strong>Customer Name</strong> are required.</li>
             </ul>

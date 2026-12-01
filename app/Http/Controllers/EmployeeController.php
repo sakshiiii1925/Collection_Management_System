@@ -79,7 +79,8 @@ class EmployeeController extends Controller implements HasMiddleware
                 'unique:employees,employee_id',
             ],
 
-            'product' => ['nullable', 'in:' . implode(',', \App\Models\EmployeeOfficeDetail::PRODUCTS)],
+            'product' => ['nullable', 'array'],
+            'product.*' => ['string', 'max:100'],
             'designation' => ['nullable', 'in:' . implode(',', \App\Models\EmployeeOfficeDetail::DESIGNATIONS)],
             'title' => ['nullable', 'string', 'max:10'],
 
@@ -486,7 +487,8 @@ class EmployeeController extends Controller implements HasMiddleware
                 Rule::unique('employees', 'employee_id')->ignore($employee->id),
             ],
 
-            'product' => ['nullable', 'string', 'max:255'],
+            'product' => ['nullable', 'array'],
+            'product.*' => ['string', 'max:100'],
             'designation' => ['nullable', 'string', 'max:255'],
             'title' => ['nullable', 'string', 'max:10'],
 

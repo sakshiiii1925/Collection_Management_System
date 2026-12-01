@@ -12,7 +12,7 @@ use Illuminate\Validation\Rule;
 
 class EmployeeLoginController extends Controller
 {
-    public const LOGIN_ROLES = ['Manager', 'Branch Manager', 'Product Manager', 'TCO Manager', 'TCO', 'FOS', 'TEAM LEADER'];
+    public const LOGIN_ROLES = ['Manager', 'Branch Manager', 'Product Manager', 'TCO Manager', 'TCO', 'FOS', 'TEAM LEADER', 'HR Executive'];
 
     /**
      * Create login account for an existing employee.

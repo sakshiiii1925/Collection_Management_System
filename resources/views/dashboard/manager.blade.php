@@ -1,18 +1,31 @@
 @extends('layouts.app')
 
-@section('title', 'Manager Dashboard')
-@section('page-heading', 'Manager Dashboard')
+@php $isAdminView = auth()->user()->hasRole('Super Admin'); @endphp
+@section('title', $isAdminView ? 'Admin Dashboard' : 'Manager Dashboard')
+@section('page-heading', $isAdminView ? 'Admin Dashboard' : 'Manager Dashboard')
 
 @section('content')
 
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
     <div>
-        <h2 class="page-title">Manager Dashboard</h2>
-        <p class="page-subtitle mb-0">Welcome, {{ auth()->user()->name }} – Operations Management</p>
+        <h2 class="page-title">{{ $isAdminView ? 'Admin Dashboard' : 'Manager Dashboard' }}</h2>
+        <p class="page-subtitle mb-0">Welcome, {{ auth()->user()->name }} – {{ $isAdminView ? 'Full access across every role' : 'Operations Management' }}</p>
     </div>
     <button class="btn btn-light border"><i class="bi bi-calendar3 me-2"></i>{{ date('d M Y') }}</button>
 </div>
 
+
+@if($isAdminView)
+<div class="content-card mb-4">
+    <h6 class="fw-bold mb-1">Role Dashboards</h6>
+    <p class="text-muted small mb-3">As admin you can open every role's dashboard and pick any person to see exactly what they see.</p>
+    <div class="d-flex flex-wrap gap-2">
+        @foreach(['manager.dashboard' => 'Manager', 'branch-manager.dashboard' => 'Branch Manager', 'product-manager.dashboard' => 'Product Manager', 'tco-manager.dashboard' => 'TCO Manager', 'team-leader.dashboard' => 'Team Leader', 'fos.dashboard' => 'FOS', 'tco.dashboard' => 'Tele Caller (TCO)', 'hr-executive.dashboard' => 'HR Executive'] as $rt => $lbl)
+            @if(Route::has($rt))<a href="{{ route($rt) }}" class="btn btn-light border btn-sm">{{ $lbl }}</a>@endif
+        @endforeach
+    </div>
+</div>
+@endif
 {{-- STATISTICS (live data) --}}
 <div class="row g-3 mb-4">
     @php
@@ -80,7 +93,7 @@
                 @php $row = $byBucket[$b] ?? null; @endphp
                 <div class="mb-3">
                     <div class="d-flex justify-content-between small mb-1">
-                        <span class="fw-semibold">{{ $b }} DPD</span>
+                        <span class="fw-semibold">Bucket {{ $b }} <small class="text-muted fw-normal">{{ \App\Models\CollectionCase::bucketRange($b) }}</small></span>
                         <span>{{ $row?->total ?? 0 }} cases · {{ $inr($row?->amount ?? 0) }}</span>
                     </div>
                     <div class="progress" style="height:7px;"><div class="progress-bar" style="width: {{ round(($row?->amount ?? 0) / $maxAmt * 100) }}%; background: var(--gold, #B8923A);"></div></div>

@@ -76,14 +76,14 @@ class CollectionWorkflowTest extends TestCase
         ])->assertRedirect();
 
         $case = CollectionCase::first();
-        $this->assertSame('61-90', $case->bucket);
+        $this->assertSame('3', $case->bucket);
         $this->assertStringStartsWith('CASE-', $case->case_no);
         $this->assertSame($branch->agency_id, $case->agency_id);
 
         $this->actingAs($m)->put(route('cases.update', $case), [
             'customer_name' => 'Ramesh', 'outstanding_amount' => 25000, 'dpd' => 120, 'status' => 'open',
         ])->assertRedirect();
-        $this->assertSame('90+', $case->fresh()->bucket);
+        $this->assertSame('4', $case->fresh()->bucket);
 
         $this->actingAs($m)->get(route('cases.index'))->assertOk()->assertSee('Ramesh');
         $this->actingAs($m)->get(route('cases.show', $case))->assertOk();
@@ -248,7 +248,7 @@ class CollectionWorkflowTest extends TestCase
             ->assertSessionHas('import_errors', fn ($e) => count($e) === 2);
 
         $this->assertSame(2, CollectionCase::count());
-        $this->assertSame('90+', CollectionCase::where('customer_name', 'Beta')->value('bucket'));
+        $this->assertSame('4', CollectionCase::where('customer_name', 'Beta')->value('bucket'));
         $this->actingAs($m)->get(route('cases.import.template'))->assertOk();
     }
 

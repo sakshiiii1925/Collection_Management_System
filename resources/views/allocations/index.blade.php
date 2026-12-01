@@ -16,6 +16,7 @@
             <a href="{{ route('cases.create') }}" class="btn btn-light border"><i class="bi bi-plus-lg me-1"></i> Add Case</a>
         @endcan
         @can('allocations.assign')
+            <a href="{{ route('allocations.reallocation') }}" class="btn btn-light border"><i class="bi bi-arrow-left-right me-1"></i> FOS Reallocation</a>
             <a href="{{ route('allocations.import') }}" class="btn btn-primary"><i class="bi bi-upload me-1"></i> Upload Allocation File</a>
         @endcan
       </div>
@@ -40,7 +41,7 @@
                         <div class="col-md-2">
                             <select name="bucket" class="form-select">
                                 <option value="">All buckets</option>
-                                @foreach(\App\Models\CollectionCase::BUCKETS as $b)<option value="{{ $b }}" @selected(request('bucket') === $b)>{{ $b }}</option>@endforeach
+                                @foreach(\App\Models\CollectionCase::BUCKETS as $b)<option value="{{ $b }}" @selected(request('bucket') === $b)>Bucket {{ $b }} ({{ \App\Models\CollectionCase::bucketRange($b) }})</option>@endforeach
                             </select>
                         </div>
                         <div class="col-md-3">

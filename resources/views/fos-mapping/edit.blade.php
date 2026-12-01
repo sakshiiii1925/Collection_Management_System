@@ -25,9 +25,8 @@
                     @include('employees.partials_select', ['name' => 'product_manager_name', 'options' => $productManagers, 'selected' => old('product_manager_name', $office?->product_manager_name), 'placeholder' => 'Select Product Manager'])</div>
                 <div class="col-md-4"><label class="form-label">Telecaller Name</label>
                     @include('employees.partials_select', ['name' => 'telecaller_name', 'options' => $telecallers, 'selected' => old('telecaller_name', $office?->telecaller_name), 'placeholder' => 'Select Telecaller'])</div>
-                <div class="col-md-4"><label class="form-label">Product</label>
-                    <input type="text" class="form-control" value="{{ $employee->product ?: '—' }}" disabled>
-                    <small class="text-muted">Change it in the employee's own form.</small></div>
+                <div class="col-md-4"><label class="form-label">Products (multiple)</label>
+                    @include('employees.partials_product_multi', ['selected' => old('product', $employee->product_list)])</div>
             </div></div>
         </div>
         <div class="d-flex gap-2 mb-5">

@@ -1,0 +1,222 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Branch;
+use App\Models\CaseAllocation;
+use App\Models\CollectionCase;
+use App\Models\CollectionReceipt;
+use App\Models\Employee;
+use App\Models\FollowUp;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Live, role-scoped dashboards (FOS, TCO, Team Leader, Product Manager, TCO Manager, Branch Manager).
+ *  - A user sees only the cases that belong to them / their team / their branches.
+ *  - Super Admin sees everything and may pick any person ("View as") to see exactly what that person sees.
+ */
+class RoleDashboardController extends Controller
+{
+    public const TYPES = [
+        'fos' => ['role' => 'FOS', 'title' => 'FOS Dashboard', 'subtitle' => 'Your allocated cases, collections and follow-ups', 'route' => 'fos.dashboard', 'team' => false],
+        'tco' => ['role' => 'TCO', 'title' => 'Tele Caller Dashboard', 'subtitle' => 'Your allocated cases, calls and promises', 'route' => 'tco.dashboard', 'team' => false],
+        'team-leader' => ['role' => 'TEAM LEADER', 'title' => 'Team Leader Dashboard', 'subtitle' => 'Performance of the FOS mapped to you', 'route' => 'team-leader.dashboard', 'team' => 'FOS'],
+        'product-manager' => ['role' => 'Product Manager', 'title' => 'Product Manager Dashboard', 'subtitle' => 'Performance of the FOS mapped to you', 'route' => 'product-manager.dashboard', 'team' => 'FOS'],
+        'tco-manager' => ['role' => 'TCO Manager', 'title' => 'TCO Manager Dashboard', 'subtitle' => 'Workload and results of all tele callers', 'route' => 'tco-manager.dashboard', 'team' => 'TCO'],
+        'branch-manager' => ['role' => 'Branch Manager', 'title' => 'Branch Manager Dashboard', 'subtitle' => 'Cases and collections of your branches', 'route' => 'branch-manager.dashboard', 'team' => false],
+    ];
+
+    public function show(Request $request, string $type)
+    {
+        $cfg = self::TYPES[$type] ?? abort(404);
+        $user = $request->user();
+        // Super Admin and HR Executive can open every role dashboard and pick any person (view-only).
+        $isAdmin = $user->hasAnyRole(['Super Admin', 'HR Executive']);
+
+        // Whose view is this? Own employee record, or (Super Admin only) a chosen person.
+        $person = null;
+        if ($isAdmin && $request->filled('employee_id')) {
+            $person = Employee::with('officeDetails')->find($request->employee_id);
+        } elseif (! $isAdmin) {
+            $person = Employee::with('officeDetails')->where('user_id', $user->id)->first();
+        }
+        $everything = $isAdmin && ! $person;           // company-wide view
+        $nobody = ! $isAdmin && ! $person;             // login without employee record -> empty, never everything
+
+        $cases = $this->caseScope($type, $person, $everything, $nobody);
+        $caseIds = (clone $cases)->select('collection_cases.id');
+
+        $monthStart = now()->startOfMonth()->toDateString();
+        $active = (clone $cases)->active();
+
+        $receipts = CollectionReceipt::whereIn('case_id', $caseIds);
+        $followUps = FollowUp::whereIn('case_id', $caseIds);
+
+        $activeCount = (clone $active)->count();
+        $outstanding = (float) (clone $active)->sum('outstanding_amount');
+        $monthCollected = (float) (clone $receipts)->verified()->whereDate('collected_on', '>=', $monthStart)->sum('amount');
+        $todayCollected = (float) (clone $receipts)->verified()->whereDate('collected_on', today())->sum('amount');
+
+        $stats = [
+            'activeCases' => $activeCount,
+            'totalCases' => (clone $cases)->count(),
+            'outstanding' => $outstanding,
+            'monthCollected' => $monthCollected,
+            'todayCollected' => $todayCollected,
+            'recovered' => ($monthCollected + $outstanding) > 0 ? round($monthCollected / ($monthCollected + $outstanding) * 100, 1) : 0,
+            'pendingReceipts' => (clone $receipts)->where('status', 'pending')->count(),
+            'pendingReceiptAmount' => (float) (clone $receipts)->where('status', 'pending')->sum('amount'),
+            'followToday' => (clone $followUps)->dueToday()->count(),
+            'followOverdue' => (clone $followUps)->overdue()->count(),
+            'promisesOpen' => (clone $cases)->where('status', 'promised')->count(),
+        ];
+
+        $byBucket = (clone $active)->selectRaw('bucket, COUNT(*) as total, SUM(outstanding_amount) as amount')
+            ->groupBy('bucket')->get()->keyBy('bucket');
+
+        $topCases = (clone $active)->with(['currentFos.employee', 'currentTco.employee'])
+            ->orderByDesc('dpd')->orderByDesc('outstanding_amount')->limit(8)->get();
+
+        $recentReceipts = (clone $receipts)->with(['case:id,case_no,customer_name', 'collector:id,name_as_per_aadhaar'])
+            ->latest('id')->limit(6)->get();
+
+        return view('dashboard.role', [
+            'type' => $type,
+            'cfg' => $cfg,
+            'person' => $person,
+            'isAdmin' => $isAdmin,
+            'everything' => $everything,
+            'nobody' => $nobody,
+            'stats' => $stats,
+            'byBucket' => $byBucket,
+            'topCases' => $topCases,
+            'recentReceipts' => $recentReceipts,
+            'members' => $cfg['team'] ? $this->memberStats($type, $person, $everything, $nobody, $monthStart) : collect(),
+            'branchRows' => $type === 'branch-manager' ? $this->branchStats($person, $everything, $nobody, $monthStart) : collect(),
+            'pickList' => $isAdmin ? $this->pickList($type) : collect(),
+        ]);
+    }
+
+    /** Cases this person is responsible for. */
+    private function caseScope(string $type, ?Employee $person, bool $everything, bool $nobody)
+    {
+        $q = CollectionCase::query();
+
+        if ($nobody) {
+            return $q->whereRaw('1 = 0');
+        }
+
+        switch ($type) {
+            case 'fos':
+            case 'tco':
+                $role = strtoupper($type);
+                return $q->whereHas('currentAllocations', fn ($a) => $a->where('role_type', $role)
+                    ->when(! $everything, fn ($w) => $w->where('employee_id', $person->id)));
+
+            case 'team-leader':
+            case 'product-manager':
+                $ids = $this->teamIds($type, $person, $everything);
+                return $q->whereHas('currentAllocations', fn ($a) => $a->where('role_type', 'FOS')->whereIn('employee_id', $ids));
+
+            case 'tco-manager':
+                return $q->whereHas('currentAllocations', fn ($a) => $a->where('role_type', 'TCO'));
+
+            case 'branch-manager':
+                return $everything ? $q : $q->whereIn('branch_id', Branch::where('branch_manager_id', $person->id)->pluck('id'));
+        }
+
+        return $q->whereRaw('1 = 0');
+    }
+
+    /** Employee ids of the FOS mapped to this Team Leader / Product Manager (all FOS for the admin overview). */
+    private function teamIds(string $type, ?Employee $person, bool $everything)
+    {
+        $col = $type === 'team-leader' ? 'team_leader_name' : 'product_manager_name';
+
+        return Employee::ofType(['FOS'])
+            ->when(! $everything, fn ($q) => $q->whereHas('officeDetails', fn ($o) => $o->where($col, $person->name_as_per_aadhaar)))
+            ->pluck('employees.id');
+    }
+
+    /** Per FOS / TCO: live cases, outstanding and this month's verified collection. */
+    private function memberStats(string $type, ?Employee $person, bool $everything, bool $nobody, string $monthStart)
+    {
+        if ($nobody) {
+            return collect();
+        }
+
+        $role = $type === 'tco-manager' ? 'TCO' : 'FOS';
+        $members = $type === 'tco-manager'
+            ? Employee::ofType(['TCO'])->get(['id', 'employee_id', 'name_as_per_aadhaar'])
+            : Employee::whereIn('id', $this->teamIds($type, $person, $everything))->get(['id', 'employee_id', 'name_as_per_aadhaar']);
+
+        if ($members->isEmpty()) {
+            return collect();
+        }
+        $ids = $members->pluck('id');
+
+        $work = CaseAllocation::whereNull('case_allocations.released_at')->where('case_allocations.role_type', $role)
+            ->whereIn('case_allocations.employee_id', $ids)
+            ->join('collection_cases', 'collection_cases.id', '=', 'case_allocations.case_id')
+            ->whereNull('collection_cases.deleted_at')
+            ->whereIn('collection_cases.status', CollectionCase::ACTIVE_STATUSES)
+            ->groupBy('case_allocations.employee_id')
+            ->selectRaw('case_allocations.employee_id, COUNT(*) as cases, SUM(collection_cases.outstanding_amount) as outstanding')
+            ->get()->keyBy('employee_id');
+
+        $collected = CollectionReceipt::where('collection_receipts.status', 'verified')
+            ->whereDate('collection_receipts.collected_on', '>=', $monthStart)
+            ->join('case_allocations', function ($j) use ($role, $ids) {
+                $j->on('case_allocations.case_id', '=', 'collection_receipts.case_id')
+                    ->whereNull('case_allocations.released_at')->where('case_allocations.role_type', $role)
+                    ->whereIn('case_allocations.employee_id', $ids);
+            })
+            ->groupBy('case_allocations.employee_id')
+            ->selectRaw('case_allocations.employee_id, SUM(collection_receipts.amount) as total')
+            ->pluck('total', 'employee_id');
+
+        return $members->map(fn ($m) => (object) [
+            'employee' => $m,
+            'cases' => (int) ($work[$m->id]->cases ?? 0),
+            'outstanding' => (float) ($work[$m->id]->outstanding ?? 0),
+            'collected' => (float) ($collected[$m->id] ?? 0),
+        ])->sortByDesc('collected')->values();
+    }
+
+    private function branchStats(?Employee $person, bool $everything, bool $nobody, string $monthStart)
+    {
+        if ($nobody) {
+            return collect();
+        }
+
+        return Branch::query()
+            ->when(! $everything, fn ($q) => $q->where('branch_manager_id', $person->id))
+            ->orderBy('name')->get(['id', 'name'])
+            ->map(function ($b) use ($monthStart) {
+                $cases = CollectionCase::where('branch_id', $b->id);
+                $act = (clone $cases)->active();
+
+                return (object) [
+                    'branch' => $b,
+                    'cases' => (clone $act)->count(),
+                    'outstanding' => (float) (clone $act)->sum('outstanding_amount'),
+                    'collected' => (float) CollectionReceipt::verified()->whereDate('collected_on', '>=', $monthStart)
+                        ->whereIn('case_id', (clone $cases)->select('id'))->sum('amount'),
+                ];
+            });
+    }
+
+    /** Super Admin "view as" list. */
+    private function pickList(string $type)
+    {
+        $role = self::TYPES[$type]['role'];
+
+        return match ($type) {
+            'fos', 'tco' => Employee::ofType([strtoupper($type)])->orderBy('name_as_per_aadhaar')->get(['id', 'employee_id', 'name_as_per_aadhaar']),
+            'tco-manager' => collect(),
+            default => Employee::whereHas('user.roles', fn ($r) => $r->where('name', $role))
+                ->orderBy('name_as_per_aadhaar')->get(['id', 'employee_id', 'name_as_per_aadhaar']),
+        };
+    }
+}

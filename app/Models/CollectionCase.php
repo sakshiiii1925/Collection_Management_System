@@ -47,26 +47,43 @@ class CollectionCase extends Model
 
     protected static function booted(): void
     {
-        // Bucket always follows DPD unless one was typed in explicitly.
+        // Bucket follows DPD unless one was set explicitly (e.g. from the allocation file) or the case is written off.
         static::saving(function (self $case) {
-            if ($case->isDirty('dpd') || blank($case->bucket)) {
+            if (blank($case->bucket) || ($case->isDirty('dpd') && ! $case->isDirty('bucket') && $case->bucket !== self::WRITE_OFF)) {
                 $case->bucket = self::bucketFor((int) $case->dpd);
             }
         });
     }
 
+    public const WRITE_OFF = 'WOFF';
+
     public static function bucketFor(int $dpd): string
     {
         return match (true) {
-            $dpd <= 0 => 'Current',
-            $dpd <= 30 => '1-30',
-            $dpd <= 60 => '31-60',
-            $dpd <= 90 => '61-90',
-            default => '90+',
+            $dpd <= 0 => '0',
+            $dpd <= 30 => '1',
+            $dpd <= 60 => '2',
+            $dpd <= 90 => '3',
+            $dpd <= 120 => '4',
+            $dpd <= 150 => '5',
+            $dpd <= 180 => '6',
+            default => '7',
         };
     }
 
-    public const BUCKETS = ['Current', '1-30', '31-60', '61-90', '90+'];
+    /** Bucket (BKT) values, as shown on screen and in the allocation file. WOFF = written-off loan. */
+    public const BUCKETS = ['0', '1', '2', '3', '4', '5', '6', '7', 'WOFF'];
+
+    /** Days-past-due range behind each bucket. */
+    public const BUCKET_RANGES = [
+        '0' => 'Current', '1' => '1-30 DPD', '2' => '31-60 DPD', '3' => '61-90 DPD', '4' => '91-120 DPD',
+        '5' => '121-150 DPD', '6' => '151-180 DPD', '7' => '180+ DPD', 'WOFF' => 'Write off',
+    ];
+
+    public static function bucketRange(?string $bucket): string
+    {
+        return self::BUCKET_RANGES[$bucket] ?? '';
+    }
 
     public function agency(): BelongsTo
     {
@@ -90,12 +107,12 @@ class CollectionCase extends Model
 
     public function currentFos(): \Illuminate\Database\Eloquent\Relations\HasOne
     {
-        return $this->hasOne(CaseAllocation::class, 'case_id')->whereNull('released_at')->where('role_type', 'FOS')->latestOfMany();
+        return $this->hasOne(CaseAllocation::class, 'case_id')->ofMany(['id' => 'max'], fn ($q) => $q->whereNull('released_at')->where('role_type', 'FOS'));
     }
 
     public function currentTco(): \Illuminate\Database\Eloquent\Relations\HasOne
     {
-        return $this->hasOne(CaseAllocation::class, 'case_id')->whereNull('released_at')->where('role_type', 'TCO')->latestOfMany();
+        return $this->hasOne(CaseAllocation::class, 'case_id')->ofMany(['id' => 'max'], fn ($q) => $q->whereNull('released_at')->where('role_type', 'TCO'));
     }
 
     public function followUps(): HasMany
@@ -174,6 +191,22 @@ class CollectionCase extends Model
 
         if ($user->hasRole('Branch Manager')) {
             return $q->whereIn('branch_id', Branch::where('branch_manager_id', $employeeId ?? 0)->pluck('id'));
+        }
+
+        // Team Leader / Product Manager: only cases of the FOS mapped to them (same rule as their dashboard)
+        if ($user->hasAnyRole(['TEAM LEADER', 'Product Manager'])) {
+            $col = $user->hasRole('TEAM LEADER') ? 'team_leader_name' : 'product_manager_name';
+            $name = Employee::where('id', $employeeId ?? 0)->value('name_as_per_aadhaar');
+            $fosIds = Employee::ofType(['FOS'])
+                ->whereHas('officeDetails', fn ($o) => $o->where($col, $name ?: '__none__'))
+                ->pluck('employees.id');
+
+            return $q->whereHas('currentAllocations', fn ($a) => $a->where('role_type', 'FOS')->whereIn('employee_id', $fosIds));
+        }
+
+        // TCO Manager: cases handled by tele callers
+        if ($user->hasRole('TCO Manager')) {
+            return $q->whereHas('currentAllocations', fn ($a) => $a->where('role_type', 'TCO'));
         }
 
         return $q;
