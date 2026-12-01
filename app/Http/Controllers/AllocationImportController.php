@@ -7,22 +7,24 @@ use App\Models\Branch;
 use App\Models\CaseAllocation;
 use App\Models\CollectionCase;
 use App\Models\Employee;
+use App\Models\User;
 use App\Support\SheetReader;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * Bulk upload of the finance company's allocation file.
- * Creates (or refreshes) each case from "Loan No" and allocates it to the FOS / TCO named in
- * "Fos Emp Id" / "Tco Emp Id".
+ * Allocation data upload, as a 4-step wizard:
+ *   1 Data Load Source  ->  2 Data / Table Mapping  ->  3 Data Validation  ->  4 Data Load Results
+ * Each row becomes (or refreshes) a case, matched on "Loan No", and is allocated to the FOS / TCO named in it.
  */
 class AllocationImportController extends Controller implements HasMiddleware
 {
-    /** Exact header row of the allocation file. */
+    /** Exact header row of the allocation file (used for the template). */
     public const COLUMNS = [
         'Al Year', 'Al Month', 'Al Date', 'Loan No', 'Customer Name', 'Emi Amount', 'Total Due Emi', 'Cbc', 'Lpp',
         'Total Due Amount', 'Pos', 'Bkt', 'Finance', 'Branch', 'Product', 'Model', 'Reg No', 'Eng No', 'Chasis No',
@@ -34,15 +36,194 @@ class AllocationImportController extends Controller implements HasMiddleware
         'Mad Amt', 'Lbkt Amt', 'Rollback Amt',
     ];
 
+    /** Fields the loader understands: key => [label, required]. Everything else in the file is kept as extra data. */
+    public const TARGETS = [
+        'loan_no' => ['Loan No (case number)', true],
+        'customer_name' => ['Customer Name', true],
+        'total_due_amount' => ['Total Due Amount', false],
+        'pos' => ['Pos', false],
+        'emi_amount' => ['Emi Amount', false],
+        'bkt' => ['Bkt (bucket)', false],
+        'dpd' => ['Dpd', false],
+        'current_dpd' => ['Current Dpd', false],
+        'finance' => ['Finance', false],
+        'product' => ['Product', false],
+        'branch' => ['Branch', false],
+        'agency_name' => ['Agency Name', false],
+        'agency_id' => ['Agency Id', false],
+        'fos_emp_id' => ['Fos Emp Id', false],
+        'fos_name' => ['Fos Name (code + name)', false],
+        'tco_emp_id' => ['Tco Emp Id', false],
+        'tele_caller' => ['Tele Caller (code + name)', false],
+        'al_date' => ['Al Date (allocation date)', false],
+        'lot_no' => ['Lot No', false],
+        'allocation' => ['Allocation', false],
+        'case_status' => ['Case Status', false],
+        'bank_status' => ['Bank Status', false],
+        'mad_amt' => ['Mad Amt', false],
+        'customer_resident_address' => ['Customer Resident Address', false],
+        'mobile_no1' => ['Mobile No1', false],
+        'mobile_no2' => ['Mobile No2', false],
+    ];
+
+    /** Other spellings of a field, for the automatic mapping. */
+    private const ALIASES = [
+        'loan_no' => ['loan_account', 'loan_account_no', 'loan_number', 'loanno', 'loan_acc_no'],
+        'customer_name' => ['name', 'customer'],
+        'total_due_amount' => ['total_due', 'due_amount'],
+        'tele_caller' => ['telecaller', 'tco_name'],
+        'fos_name' => ['fos'],
+        'bkt' => ['bucket'],
+    ];
+
+    private const SEPARATORS = ['tab' => "\t", 'comma' => ',', 'semicolon' => ';', 'pipe' => '|', 'space' => ' '];
+
     public static function middleware(): array
     {
         return [new Middleware('permission:allocations.assign')];
     }
 
+    // ------------------------------------------------------------------ step 1: data load source
+
     public function form()
     {
-        return view('allocations.import', ['columns' => self::COLUMNS]);
+        return view('allocations.import', ['step' => 1, 'columns' => self::COLUMNS]);
     }
+
+    public function source(Request $request)
+    {
+        $request->validate([
+            'import_from' => ['required', 'in:file,paste'],
+            'file' => ['required_if:import_from,file', 'nullable', 'file', 'mimes:csv,txt,tsv,xlsx', 'max:20480'],
+            'paste_data' => ['required_if:import_from,paste', 'nullable', 'string'],
+            'separator' => ['required_if:import_from,paste', 'nullable', 'in:tab,comma,semicolon,pipe,space,other'],
+            'custom_separator' => ['required_if:separator,other', 'nullable', 'string', 'max:1'],
+            'enclosure' => ['nullable', 'string', 'max:1'],
+        ], [
+            'file.required_if' => 'Choose a file to upload.',
+            'paste_data.required_if' => 'Paste the data to load (first line = column headings).',
+            'separator.required_if' => 'Choose the separator used in the pasted data.',
+            'custom_separator.required_if' => 'Type the separator character.',
+        ]);
+
+        try {
+            if ($request->import_from === 'file') {
+                $upload = $request->file('file');
+                $rows = SheetReader::read($upload->getRealPath(), $upload->getClientOriginalExtension());
+                $label = $upload->getClientOriginalName();
+            } else {
+                $sep = $request->separator === 'other' ? $request->custom_separator : self::SEPARATORS[$request->separator];
+                $rows = SheetReader::readText((string) $request->paste_data, $sep, (string) ($request->enclosure ?? ''));
+                $label = 'Pasted data';
+            }
+        } catch (\Throwable $e) {
+            return back()->withErrors(['file' => $e->getMessage()])->withInput();
+        }
+        if (! $rows) {
+            return back()->withErrors([$request->import_from === 'file' ? 'file' : 'paste_data' => 'No data rows were found. The first line must be the column headings, followed by the data.'])->withInput();
+        }
+
+        $this->discard($request);
+        $token = bin2hex(random_bytes(12));
+        File::ensureDirectoryExists(storage_path('app/allocation_upload'));
+        file_put_contents($this->path($token), json_encode($rows, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+
+        $headers = array_keys($rows[0]);
+        $request->session()->put('alloc_import', [
+            'token' => $token, 'label' => $label, 'rows' => count($rows),
+            'headers' => $headers, 'mapping' => $this->autoMap($headers),
+        ]);
+
+        return redirect()->route('allocations.import.mapping');
+    }
+
+    // ------------------------------------------------------------------ step 2: data / table mapping
+
+    public function mapping(Request $request)
+    {
+        if (! ($state = $this->state($request))) {
+            return redirect()->route('allocations.import')->withErrors(['file' => 'Start by choosing the data to load.']);
+        }
+        $rows = $this->loadRows($state);
+
+        return view('allocations.import', [
+            'step' => 2, 'state' => $state, 'targets' => self::TARGETS,
+            'sample' => $rows[0] ?? [], 'preview' => array_slice($rows, 0, 3),
+        ]);
+    }
+
+    public function saveMapping(Request $request)
+    {
+        if (! ($state = $this->state($request))) {
+            return redirect()->route('allocations.import');
+        }
+        $mapping = [];
+        foreach (array_keys(self::TARGETS) as $key) {
+            $src = (string) ($request->input("mapping.{$key}") ?? '');
+            if ($src !== '' && in_array($src, $state['headers'], true)) {
+                $mapping[$key] = $src;
+            }
+        }
+        foreach (['loan_no' => 'Loan No', 'customer_name' => 'Customer Name'] as $key => $label) {
+            if (! isset($mapping[$key])) {
+                $state['mapping'] = $mapping;
+                $request->session()->put('alloc_import', $state);
+
+                return back()->withErrors(['mapping' => "{$label} must be mapped to a column of your data."]);
+            }
+        }
+        $state['mapping'] = $mapping;
+        $request->session()->put('alloc_import', $state);
+
+        return redirect()->route('allocations.import.validate');
+    }
+
+    // ------------------------------------------------------------------ step 3: data validation
+
+    public function validateData(Request $request)
+    {
+        if (! ($state = $this->state($request))) {
+            return redirect()->route('allocations.import');
+        }
+        $result = $this->process($this->canonical($this->loadRows($state), $state), false, $request->user());
+
+        return view('allocations.import', ['step' => 3, 'state' => $state, 'result' => $result]);
+    }
+
+    // ------------------------------------------------------------------ step 4: data load results
+
+    public function import(Request $request)
+    {
+        if (! ($state = $this->state($request))) {
+            return redirect()->route('allocations.import');
+        }
+        $result = $this->process($this->canonical($this->loadRows($state), $state), true, $request->user());
+        $result['label'] = $state['label'];
+        $this->discard($request);
+        $request->session()->put('alloc_import_result', $result);
+
+        return redirect()->route('allocations.import.results');
+    }
+
+    public function results(Request $request)
+    {
+        $result = $request->session()->get('alloc_import_result');
+        if (! $result) {
+            return redirect()->route('allocations.import');
+        }
+
+        return view('allocations.import', ['step' => 4, 'result' => $result]);
+    }
+
+    public function cancel(Request $request)
+    {
+        $this->discard($request);
+        $request->session()->forget('alloc_import_result');
+
+        return redirect()->route('allocations.import');
+    }
+
+    // ------------------------------------------------------------------ template
 
     public function template(): StreamedResponse
     {
@@ -64,50 +245,113 @@ class AllocationImportController extends Controller implements HasMiddleware
         }, 'allocation_upload_template.csv', ['Content-Type' => 'text/csv']);
     }
 
-    public function import(Request $request)
-    {
-        $request->validate(['file' => ['required', 'file', 'mimes:csv,txt,tsv,xlsx', 'max:20480']]);
+    // ------------------------------------------------------------------ wizard state
 
-        try {
-            $rows = SheetReader::read($request->file('file')->getRealPath(), $request->file('file')->getClientOriginalExtension());
-        } catch (\Throwable $e) {
-            return back()->withErrors(['file' => $e->getMessage()]);
+    private function path(string $token): string
+    {
+        return storage_path('app/allocation_upload/' . preg_replace('/[^a-f0-9]/', '', $token) . '.json');
+    }
+
+    private function state(Request $request): ?array
+    {
+        $state = $request->session()->get('alloc_import');
+
+        return ($state && is_file($this->path($state['token']))) ? $state : null;
+    }
+
+    private function loadRows(array $state): array
+    {
+        return json_decode((string) file_get_contents($this->path($state['token'])), true) ?: [];
+    }
+
+    private function discard(Request $request): void
+    {
+        if ($state = $request->session()->pull('alloc_import')) {
+            @unlink($this->path($state['token']));
         }
-        if (! $rows) {
-            return back()->withErrors(['file' => 'The file has no data rows.']);
-        }
-        foreach (['loan_no', 'customer_name'] as $need) {
-            if (! array_key_exists($need, $rows[0])) {
-                return back()->withErrors(['file' => 'Column "' . ucwords(str_replace('_', ' ', $need)) . '" is missing. Download the template to see the expected columns.']);
+    }
+
+    /** Pre-select the column whose heading matches each field. */
+    private function autoMap(array $headers): array
+    {
+        $map = [];
+        foreach (array_keys(self::TARGETS) as $key) {
+            foreach (array_merge([$key], self::ALIASES[$key] ?? []) as $candidate) {
+                if (in_array($candidate, $headers, true)) {
+                    $map[$key] = $candidate;
+                    break;
+                }
             }
         }
 
-        $branches = Branch::all();
+        return $map;
+    }
+
+    /** Re-key the uploaded rows by field, using the chosen mapping. Unmapped columns are kept as extra data. */
+    private function canonical(array $rows, array $state): array
+    {
+        $mapping = $state['mapping'];
+        $used = array_flip($mapping);
+        $out = [];
+        foreach ($rows as $row) {
+            $new = [];
+            foreach ($row as $col => $value) {
+                if (! isset($used[$col])) {
+                    $new[array_key_exists($col, self::TARGETS) ? 'src_' . $col : $col] = $value;
+                }
+            }
+            foreach ($mapping as $key => $col) {
+                $new[$key] = $row[$col] ?? '';
+            }
+            $out[] = $new;
+        }
+
+        return $out;
+    }
+
+    // ------------------------------------------------------------------ the loader (validate or commit)
+
+    /**
+     * @return array{stats: array, problems: array, preview: array}
+     */
+    private function process(array $rows, bool $commit, User $user): array
+    {
         $branchByKey = [];
-        foreach ($branches as $b) {
+        foreach (Branch::all() as $b) {
             $branchByKey[strtoupper(trim($b->name))] = $b;
             $branchByKey[strtoupper(trim((string) $b->code))] = $b;
         }
         $agencies = Agency::all();
-        $employees = [
-            'FOS' => $this->employeeMap('FOS'),
-            'TCO' => $this->employeeMap('TCO'),
-        ];
+        $employees = ['FOS' => $this->employeeMap('FOS'), 'TCO' => $this->employeeMap('TCO')];
+        $existing = CollectionCase::withTrashed()->pluck('deleted_at', 'case_no')->all();
+        $live = CaseAllocation::whereNull('released_at')->get(['case_id', 'role_type', 'employee_id'])
+            ->groupBy('case_id');
+        $caseIds = CollectionCase::withTrashed()->pluck('id', 'case_no')->all();
 
-        $stats = ['created' => 0, 'updated' => 0, 'allocated' => 0];
+        $stats = ['rows' => count($rows), 'created' => 0, 'updated' => 0, 'allocated' => 0, 'skipped' => 0, 'warnings' => 0];
         $problems = [];
+        $preview = [];
+        $seen = [];
         $line = 1;
 
         foreach ($rows as $r) {
             $line++;
             $loanNo = $this->loanNo($r['loan_no'] ?? '');
             if ($loanNo === null) {
-                $problems[] = "Row {$line}: Loan No \"" . ($r['loan_no'] ?? '') . '" is blank or was converted to scientific notation by Excel. Format the Loan No column as Text and upload again.';
+                $problems[] = ['level' => 'error', 'row' => $line, 'msg' => 'Loan No "' . ($r['loan_no'] ?? '') . '" is blank or was converted to scientific notation by Excel (format the column as Text). Row skipped.'];
+                $stats['skipped']++;
 
                 continue;
             }
             if (($r['customer_name'] ?? '') === '') {
-                $problems[] = "Row {$line}: Customer Name is missing.";
+                $problems[] = ['level' => 'error', 'row' => $line, 'msg' => 'Customer Name is missing. Row skipped.'];
+                $stats['skipped']++;
+
+                continue;
+            }
+            if (array_key_exists($loanNo, $existing) && $existing[$loanNo] !== null) {
+                $problems[] = ['level' => 'error', 'row' => $line, 'msg' => "Case {$loanNo} was deleted earlier. Row skipped."];
+                $stats['skipped']++;
 
                 continue;
             }
@@ -121,7 +365,8 @@ class AllocationImportController extends Controller implements HasMiddleware
 
             $branch = $branchByKey[strtoupper(trim($r['branch'] ?? ''))] ?? null;
             if (($r['branch'] ?? '') !== '' && ! $branch) {
-                $problems[] = "Row {$line}: Branch \"{$r['branch']}\" not found in Agency & Branch – case saved without a branch.";
+                $problems[] = ['level' => 'warning', 'row' => $line, 'msg' => "Branch \"{$r['branch']}\" not found in Agency & Branch. Case loaded without a branch."];
+                $stats['warnings']++;
             }
             $agencyId = $this->agencyId($agencies, $r) ?? $branch?->agency_id;
 
@@ -153,44 +398,72 @@ class AllocationImportController extends Controller implements HasMiddleware
                 'import_data' => $extra ?: null,
             ];
 
-            DB::transaction(function () use ($loanNo, $payload, $r, $employees, $request, $line, &$stats, &$problems) {
-                $case = CollectionCase::withTrashed()->where('case_no', $loanNo)->first();
-                if ($case?->trashed()) {
-                    $problems[] = "Row {$line}: case {$loanNo} was deleted earlier – skipped.";
-
-                    return;
+            // Who gets the case: Emp Id column, or the "1897  NAME" style Fos Name / Tele Caller columns
+            $targets = [];
+            $names = ['FOS' => '-', 'TCO' => '-'];
+            foreach (['FOS' => ['fos_emp_id', 'fos_name'], 'TCO' => ['tco_emp_id', 'tele_caller']] as $type => $cols) {
+                $raw = ($r[$cols[0]] ?? '') !== '' ? $r[$cols[0]] : ($r[$cols[1]] ?? '');
+                $code = $this->empCode(preg_match('/^\s*(\d+)/', (string) $raw, $m) ? $m[1] : $raw);
+                if ($code === '') {
+                    continue;
                 }
-                if ($case) {
-                    $case->update($payload);
-                    $stats['updated']++;
-                } else {
-                    $case = CollectionCase::create($payload + ['case_no' => $loanNo, 'status' => 'open', 'created_by' => $request->user()->id]);
-                    $stats['created']++;
-                }
+                $emp = $employees[$type][$code] ?? null;
+                if (! $emp) {
+                    $problems[] = ['level' => 'warning', 'row' => $line, 'msg' => "{$type} \"" . trim((string) $raw) . "\" is not an active {$type} in Employee Master. Case loaded without a {$type}."];
+                    $stats['warnings']++;
 
-                // Emp Id column, or the "1897  NAME" style Fos Name / Tele Caller columns
-                foreach (['FOS' => ['fos_emp_id', 'fos_name'], 'TCO' => ['tco_emp_id', 'tele_caller']] as $type => $cols) {
-                    $raw = ($r[$cols[0]] ?? '') !== '' ? $r[$cols[0]] : ($r[$cols[1]] ?? '');
-                    $code = $this->empCode(preg_match('/^\s*(\d+)/', (string) $raw, $m) ? $m[1] : $raw);
-                    if ($code === '') {
-                        continue;
-                    }
-                    $employeeId = $employees[$type][$code] ?? null;
-                    if (! $employeeId) {
-                        $problems[] = "Row {$line}: {$type} \"{$raw}\" is not an active {$type} in Employee Master – case saved without a {$type}.";
-
-                        continue;
-                    }
-                    if ($this->allocate($case->id, $employeeId, $type, $request->user()->id)) {
-                        $stats['allocated']++;
-                    }
+                    continue;
                 }
-            });
+                $targets[$type] = $emp['id'];
+                $names[$type] = $emp['name'];
+            }
+
+            $isUpdate = array_key_exists($loanNo, $existing) || isset($seen[$loanNo]);
+            $isUpdate ? $stats['updated']++ : $stats['created']++;
+            $seen[$loanNo] = true;
+
+            $newAlloc = 0;
+            foreach ($targets as $type => $employeeId) {
+                $cid = $caseIds[$loanNo] ?? null;
+                $has = $cid && $live->has($cid) && $live[$cid]->contains(fn ($a) => $a->role_type === $type && (int) $a->employee_id === (int) $employeeId);
+                if (! $has) {
+                    $newAlloc++;
+                }
+            }
+
+            if ($commit) {
+                DB::transaction(function () use ($loanNo, $payload, $targets, $user, &$stats) {
+                    $case = CollectionCase::where('case_no', $loanNo)->first();
+                    if ($case) {
+                        $case->update($payload);
+                    } else {
+                        $case = CollectionCase::create($payload + ['case_no' => $loanNo, 'status' => 'open', 'created_by' => $user->id]);
+                    }
+                    foreach ($targets as $type => $employeeId) {
+                        if ($this->allocate($case->id, $employeeId, $type, $user->id)) {
+                            $stats['allocated']++;
+                        }
+                    }
+                });
+                $existing[$loanNo] = null;
+                $caseIds[$loanNo] = CollectionCase::where('case_no', $loanNo)->value('id');
+            } else {
+                $stats['allocated'] += $newAlloc;
+            }
+
+            if (count($preview) < 15) {
+                $preview[] = [
+                    'row' => $line, 'loan_no' => $loanNo, 'customer' => $r['customer_name'], 'bucket' => $bucket,
+                    'amount' => $payload['outstanding_amount'], 'branch' => $branch?->name ?? '-',
+                    'fos' => $names['FOS'], 'tco' => $names['TCO'], 'action' => $isUpdate ? 'Update' : 'Create',
+                ];
+            }
         }
 
-        $msg = "{$stats['created']} case(s) created, {$stats['updated']} updated, {$stats['allocated']} allocation(s) made.";
+        $stats['valid'] = $stats['rows'] - $stats['skipped'];
+        usort($problems, fn ($a, $b) => [$a['level'] === 'error' ? 0 : 1, $a['row']] <=> [$b['level'] === 'error' ? 0 : 1, $b['row']]);
 
-        return redirect()->route('allocations.import')->with('success', $msg)->with('import_errors', array_slice($problems, 0, 100));
+        return ['stats' => $stats, 'problems' => array_slice($problems, 0, 200), 'problem_total' => count($problems), 'preview' => $preview];
     }
 
     // ------------------------------------------------------------------ helpers
@@ -210,12 +483,12 @@ class AllocationImportController extends Controller implements HasMiddleware
         return true;
     }
 
-    /** employee code (as in the file) => employees.id, for active employees of the given type. */
+    /** employee code (as in the file) => ['id' => employees.id, 'name' => name], for active employees of the given type. */
     private function employeeMap(string $type): array
     {
         $map = [];
-        foreach (Employee::ofType([$type])->get(['id', 'employee_id']) as $e) {
-            $map[$this->empCode($e->employee_id)] = $e->id;
+        foreach (Employee::ofType([$type])->get(['id', 'employee_id', 'name_as_per_aadhaar']) as $e) {
+            $map[$this->empCode($e->employee_id)] = ['id' => $e->id, 'name' => $e->name_as_per_aadhaar];
         }
 
         return $map;

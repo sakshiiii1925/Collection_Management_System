@@ -20,22 +20,41 @@ class SheetReader
         return strtolower($extension) === 'xlsx' ? self::readXlsx($path) : self::readDelimited($path);
     }
 
+    /** Pasted text with a user-chosen separator and "optionally enclosed by" character. */
+    public static function readText(string $text, string $delimiter, string $enclosure = '"'): array
+    {
+        $handle = fopen('php://temp', 'r+');
+        fwrite($handle, preg_replace('/^\xEF\xBB\xBF/', '', $text));
+        rewind($handle);
+
+        return self::readHandle($handle, $delimiter, $enclosure);
+    }
+
     private static function readDelimited(string $path): array
     {
         $handle = fopen($path, 'r');
         if (! $handle) {
             throw new \RuntimeException('Unable to read the uploaded file.');
         }
-        $first = (string) fgets($handle);
-        rewind($handle);
-        $delimiter = substr_count($first, "\t") > substr_count($first, ',') ? "\t" : (substr_count($first, ';') > substr_count($first, ',') ? ';' : ',');
+
+        return self::readHandle($handle, null, '"');
+    }
+
+    private static function readHandle($handle, ?string $delimiter, string $enclosure): array
+    {
+        if ($delimiter === null) {
+            $first = (string) fgets($handle);
+            rewind($handle);
+            $delimiter = substr_count($first, "\t") > substr_count($first, ',') ? "\t" : (substr_count($first, ';') > substr_count($first, ',') ? ';' : ',');
+        }
+        $enclosure = $enclosure === '' ? "\x01" : substr($enclosure, 0, 1); // "\x01" = effectively no enclosure
 
         do {
-            $headerRow = fgetcsv($handle, 0, $delimiter) ?: [];
+            $headerRow = fgetcsv($handle, 0, $delimiter, $enclosure) ?: [];
         } while ($headerRow !== [] && count(array_filter($headerRow, fn ($v) => trim((string) $v) !== '')) === 0 && ! feof($handle));
         $headers = array_map([self::class, 'normalizeHeader'], $headerRow);
         $rows = [];
-        while (($values = fgetcsv($handle, 0, $delimiter)) !== false) {
+        while (($values = fgetcsv($handle, 0, $delimiter, $enclosure)) !== false) {
             if (count(array_filter($values, fn ($v) => trim((string) $v) !== '')) === 0) {
                 continue;
             }

@@ -85,8 +85,9 @@
                 </a>
                 @if(request()->routeIs('allocations.*', 'cases.*'))
                 <div class="menu-sub">
-                    <a href="{{ route('allocations.index') }}" class="{{ request()->routeIs('allocations.index', 'allocations.import*', 'cases.*') ? 'active' : '' }}">Allocation</a>
+                    <a href="{{ route('allocations.index') }}" class="{{ request()->routeIs('allocations.index', 'cases.*') ? 'active' : '' }}">Allocation</a>
                     @can('allocations.assign')
+                    <a href="{{ route('allocations.import') }}" class="{{ request()->routeIs('allocations.import*') ? 'active' : '' }}">Allocation Data Upload</a>
                     <a href="{{ route('allocations.reallocation') }}" class="{{ request()->routeIs('allocations.reallocation') ? 'active' : '' }}">FOS Reallocation</a>
                     @endcan
                 </div>

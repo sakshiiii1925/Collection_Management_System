@@ -116,7 +116,13 @@ Route::middleware('auth')->group(function () {
 
     // ---- Allocation (permissions are enforced inside the controller) ----
     Route::get('/allocations/import', [\App\Http\Controllers\AllocationImportController::class, 'form'])->name('allocations.import');
+    Route::post('/allocations/import/source', [\App\Http\Controllers\AllocationImportController::class, 'source'])->name('allocations.import.source');
+    Route::get('/allocations/import/mapping', [\App\Http\Controllers\AllocationImportController::class, 'mapping'])->name('allocations.import.mapping');
+    Route::post('/allocations/import/mapping', [\App\Http\Controllers\AllocationImportController::class, 'saveMapping'])->name('allocations.import.mapping.save');
+    Route::get('/allocations/import/validate', [\App\Http\Controllers\AllocationImportController::class, 'validateData'])->name('allocations.import.validate');
     Route::post('/allocations/import', [\App\Http\Controllers\AllocationImportController::class, 'import'])->name('allocations.import.store');
+    Route::get('/allocations/import/results', [\App\Http\Controllers\AllocationImportController::class, 'results'])->name('allocations.import.results');
+    Route::post('/allocations/import/cancel', [\App\Http\Controllers\AllocationImportController::class, 'cancel'])->name('allocations.import.cancel');
     Route::get('/allocations/import/template', [\App\Http\Controllers\AllocationImportController::class, 'template'])->name('allocations.import.template');
     Route::get('/allocations', [AllocationController::class, 'index'])->name('allocations.index');
     Route::post('/allocations/assign', [AllocationController::class, 'assign'])->name('allocations.assign');
