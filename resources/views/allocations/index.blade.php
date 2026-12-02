@@ -91,7 +91,7 @@
                             <thead class="table-light">
                                 <tr>
                                     <th style="width:36px"><input type="checkbox" class="form-check-input" onclick="document.querySelectorAll('.case-check').forEach(c => c.checked = this.checked)"></th>
-                                    <th>Case</th><th>Customer</th><th>Branch</th><th class="text-end">Outstanding</th><th>DPD</th><th>FOS</th><th>TCO</th>
+                                    <th>Case</th><th>Customer</th><th>Branch</th><th class="text-end">Total Due Amount</th><th>DPD</th><th>FOS</th><th>TCO</th>
                                 </tr>
                             </thead>
                             <tbody>

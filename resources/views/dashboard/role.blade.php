@@ -42,7 +42,7 @@
     @php
         $kpis = [
             ['Active Cases', $stats['activeCases'], $stats['totalCases'] . ' total', 'bi-briefcase', 'blue', $can('allocations.view') ? route('allocations.index', ['allocation' => 'allocated']) : null],
-            ['Outstanding', $inr($stats['outstanding']), 'On active cases', 'bi-exclamation-circle', 'orange', null],
+            ['Total Due Amount', $inr($stats['outstanding']), 'On active cases', 'bi-exclamation-circle', 'orange', null],
             ['Collected This Month', $inr($stats['monthCollected']), 'Today ' . $inr($stats['todayCollected']) . ' · ' . $stats['recovered'] . '% recovered', 'bi-cash-stack', 'green', $can('collections.view') ? route('collections.index') : null],
             ['Awaiting Verification', $stats['pendingReceipts'], $inr($stats['pendingReceiptAmount']) . ' in receipts', 'bi-patch-check', 'teal', $can('collections.view') ? route('collections.index', ['status' => 'pending']) : null],
             ['Follow-ups Today', $stats['followToday'], $stats['followOverdue'] . ' overdue', 'bi-telephone-outbound', 'blue', $can('followups.view') ? route('follow-ups.index', ['tab' => $stats['followOverdue'] ? 'overdue' : 'today']) : null],
@@ -68,7 +68,7 @@
 <div class="row g-3 mb-4">
     <div class="col-xl-4">
         <div class="content-card h-100">
-            <h6 class="fw-bold mb-1">Outstanding by Bucket</h6>
+            <h6 class="fw-bold mb-1">Total Due Amount by Bucket</h6>
             <p class="text-muted small mb-3">Active cases by days past due</p>
             @php $maxAmt = max(1, (float) $byBucket->max('amount')); @endphp
             @foreach(\App\Models\CollectionCase::BUCKETS as $b)
@@ -86,7 +86,7 @@
             <h6 class="fw-bold mb-1">Priority Cases</h6>
             <p class="text-muted small mb-3">Highest days-past-due first</p>
             <div class="table-responsive"><table class="table table-sm align-middle mb-0">
-                <thead><tr><th>Customer</th><th>Bucket</th><th class="text-end">DPD</th><th class="text-end">Outstanding</th><th>FOS</th><th>TCO</th></tr></thead>
+                <thead><tr><th>Customer</th><th>Bucket</th><th class="text-end">DPD</th><th class="text-end">Total Due Amount</th><th>FOS</th><th>TCO</th></tr></thead>
                 <tbody>
                 @forelse($topCases as $c)
                     <tr>
@@ -109,9 +109,9 @@
 @if($cfg['team'])
 <div class="content-card mb-4">
     <h6 class="fw-bold mb-1">{{ $cfg['team'] === 'TCO' ? 'Tele Caller' : 'FOS' }} Performance</h6>
-    <p class="text-muted small mb-3">Live cases, outstanding and verified collection this month</p>
+    <p class="text-muted small mb-3">Live cases, total due amount and verified collection this month</p>
     <div class="table-responsive"><table class="table align-middle mb-0">
-        <thead><tr><th>Name</th><th class="text-end">Active Cases</th><th class="text-end">Outstanding</th><th class="text-end">Collected (month)</th><th></th></tr></thead>
+        <thead><tr><th>Name</th><th class="text-end">Active Cases</th><th class="text-end">Total Due Amount</th><th class="text-end">Collected (month)</th><th></th></tr></thead>
         <tbody>
         @forelse($members as $m)
             <tr>
@@ -133,7 +133,7 @@
 <div class="content-card mb-4">
     <h6 class="fw-bold mb-3">Branches</h6>
     <div class="table-responsive"><table class="table align-middle mb-0">
-        <thead><tr><th>Branch</th><th class="text-end">Active Cases</th><th class="text-end">Outstanding</th><th class="text-end">Collected (month)</th></tr></thead>
+        <thead><tr><th>Branch</th><th class="text-end">Active Cases</th><th class="text-end">Total Due Amount</th><th class="text-end">Collected (month)</th></tr></thead>
         <tbody>
         @forelse($branchRows as $r)
             <tr><td class="fw-semibold">{{ $r->branch->name }}</td><td class="text-end">{{ $r->cases }}</td><td class="text-end">{{ $inr($r->outstanding) }}</td><td class="text-end">{{ $inr($r->collected) }}</td></tr>

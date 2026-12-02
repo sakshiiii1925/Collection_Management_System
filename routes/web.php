@@ -128,6 +128,19 @@ Route::middleware('auth')->group(function () {
     Route::post('/allocations/assign', [AllocationController::class, 'assign'])->name('allocations.assign');
     Route::get('/allocations/reallocation', [AllocationController::class, 'reallocation'])->name('allocations.reallocation');
     Route::post('/allocations/reallocate', [AllocationController::class, 'reallocate'])->name('allocations.reallocate');
+    // Allocation sub-tabs (static paths: keep above the {allocation} route)
+    $tools = \App\Http\Controllers\AllocationToolsController::class;
+    Route::get('/allocations/list', [$tools, 'list'])->name('allocations.list');
+    Route::get('/allocations/report', [$tools, 'report'])->name('allocations.report');
+    Route::get('/allocations/report/download', [$tools, 'reportDownload'])->name('allocations.report.download');
+    Route::get('/allocations/delete', [$tools, 'deleteIndex'])->name('allocations.delete');
+    Route::post('/allocations/delete', [$tools, 'deleteRemove'])->name('allocations.delete.remove');
+    Route::get('/allocations/tco-reallocation', [$tools, 'tcoReallocation'])->name('allocations.tco-reallocation');
+    Route::post('/allocations/tco-reallocate', [$tools, 'tcoReallocate'])->name('allocations.tco-reallocate');
+    Route::get('/allocations/monthly', [$tools, 'monthly'])->name('allocations.monthly');
+    Route::get('/allocations/download', [$tools, 'download'])->name('allocations.download');
+    Route::get('/allocations/download/file', [$tools, 'downloadFile'])->name('allocations.download.file');
+    Route::get('/allocations/monthly/download', [$tools, 'monthlyDownload'])->name('allocations.monthly.download');
     Route::post('/allocations/{allocation}/release', [AllocationController::class, 'release'])->name('allocations.release');
 
     // ---- Follow-ups ----

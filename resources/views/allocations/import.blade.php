@@ -262,7 +262,7 @@
         <div class="card-header bg-white py-3"><h6 class="fw-bold mb-0">Preview (first {{ count($result['preview']) }} loadable rows)</h6></div>
         <div class="table-responsive">
             <table class="table table-sm align-middle mb-0">
-                <thead class="table-light"><tr><th>Row</th><th>Loan No</th><th>Customer</th><th>Bucket</th><th class="text-end">Outstanding</th><th>Branch</th><th>FOS</th><th>TCO</th><th>Action</th></tr></thead>
+                <thead class="table-light"><tr><th>Row</th><th>Loan No</th><th>Customer</th><th>Bucket</th><th class="text-end">Total Due Amount</th><th>Branch</th><th>FOS</th><th>TCO</th><th>Action</th></tr></thead>
                 <tbody>
                 @foreach($result['preview'] as $p)
                     <tr><td>{{ $p['row'] }}</td><td>{{ $p['loan_no'] }}</td><td>{{ $p['customer'] }}</td><td>{{ $p['bucket'] }}</td>

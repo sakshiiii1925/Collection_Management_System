@@ -54,6 +54,8 @@ class AllocationImportController extends Controller implements HasMiddleware
         'fos_emp_id' => ['Fos Emp Id', false],
         'fos_name' => ['Fos Name (code + name)', false],
         'tco_emp_id' => ['Tco Emp Id', false],
+        'tl_emp_id' => ['Tl Emp Id (Team Leader)', false],
+        'pm_emp_id' => ['Pm Emp Id (Product Manager)', false],
         'tele_caller' => ['Tele Caller (code + name)', false],
         'al_date' => ['Al Date (allocation date)', false],
         'lot_no' => ['Lot No', false],
@@ -74,6 +76,8 @@ class AllocationImportController extends Controller implements HasMiddleware
         'tele_caller' => ['telecaller', 'tco_name'],
         'fos_name' => ['fos'],
         'bkt' => ['bucket'],
+        'tl_emp_id' => ['tl_name', 'team_leader', 'team_leader_name'],
+        'pm_emp_id' => ['product_manager', 'pm_name', 'product_manager_name'],
     ];
 
     private const SEPARATORS = ['tab' => "\t", 'comma' => ',', 'semicolon' => ';', 'pipe' => '|', 'space' => ' '];
@@ -323,6 +327,10 @@ class AllocationImportController extends Controller implements HasMiddleware
         }
         $agencies = Agency::all();
         $employees = ['FOS' => $this->employeeMap('FOS'), 'TCO' => $this->employeeMap('TCO')];
+        $everyone = [];
+        foreach (Employee::get(['id', 'employee_id']) as $e) {
+            $everyone[$this->empCode($e->employee_id)] = $e->id;
+        }
         $existing = CollectionCase::withTrashed()->pluck('deleted_at', 'case_no')->all();
         $live = CaseAllocation::whereNull('released_at')->get(['case_id', 'role_type', 'employee_id'])
             ->groupBy('case_id');
@@ -371,8 +379,8 @@ class AllocationImportController extends Controller implements HasMiddleware
             $agencyId = $this->agencyId($agencies, $r) ?? $branch?->agency_id;
 
             $known = ['loan_no', 'customer_name', 'emi_amount', 'total_due_amount', 'pos', 'bkt', 'finance', 'branch', 'product',
-                'customer_resident_address', 'mobile_no1', 'mobile_no2', 'lot_no', 'allocation', 'case_status', 'bank_status',
-                'al_date', 'mad_amt', 'dpd', 'current_dpd', 'fos_emp_id', 'tco_emp_id'];
+                'customer_resident_address', 'mobile_no1', 'mobile_no2', 'lot_no', 'case_status', 'bank_status',
+                'al_date', 'mad_amt', 'dpd', 'current_dpd', 'fos_emp_id', 'tco_emp_id', 'tl_emp_id', 'pm_emp_id'];
             $extra = array_filter(array_diff_key($r, array_flip($known)), fn ($v) => $v !== '');
 
             $payload = [
@@ -397,6 +405,20 @@ class AllocationImportController extends Controller implements HasMiddleware
                 'source_case_status' => ($r['case_status'] ?? '') ?: null,
                 'import_data' => $extra ?: null,
             ];
+
+            // Team Leader / Product Manager named in the file: they see the case even if the FOS has no FOS Mapping
+            foreach (['team_leader_id' => 'tl_emp_id', 'product_manager_id' => 'pm_emp_id'] as $field => $col) {
+                $code = $this->empCode(preg_match('/^\s*(\d+)/', (string) ($r[$col] ?? ''), $m) ? $m[1] : ($r[$col] ?? ''));
+                if ($code === '') {
+                    continue;
+                }
+                if (isset($everyone[$code])) {
+                    $payload[$field] = $everyone[$code];
+                } else {
+                    $problems[] = ['level' => 'warning', 'row' => $line, 'msg' => ($field === 'team_leader_id' ? 'Team Leader' : 'Product Manager') . " \"" . trim((string) $r[$col]) . "\" not found in Employee Master. Case loaded without it."];
+                    $stats['warnings']++;
+                }
+            }
 
             // Who gets the case: Emp Id column, or the "1897  NAME" style Fos Name / Tele Caller columns
             $targets = [];

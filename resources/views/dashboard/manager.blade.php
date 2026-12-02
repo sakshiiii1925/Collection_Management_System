@@ -15,17 +15,6 @@
 </div>
 
 
-@if($isAdminView)
-<div class="content-card mb-4">
-    <h6 class="fw-bold mb-1">Role Dashboards</h6>
-    <p class="text-muted small mb-3">As admin you can open every role's dashboard and pick any person to see exactly what they see.</p>
-    <div class="d-flex flex-wrap gap-2">
-        @foreach(['manager.dashboard' => 'Manager', 'branch-manager.dashboard' => 'Branch Manager', 'product-manager.dashboard' => 'Product Manager', 'tco-manager.dashboard' => 'TCO Manager', 'team-leader.dashboard' => 'Team Leader', 'fos.dashboard' => 'FOS', 'tco.dashboard' => 'Tele Caller (TCO)', 'hr-executive.dashboard' => 'HR Executive'] as $rt => $lbl)
-            @if(Route::has($rt))<a href="{{ route($rt) }}" class="btn btn-light border btn-sm">{{ $lbl }}</a>@endif
-        @endforeach
-    </div>
-</div>
-@endif
 {{-- STATISTICS (live data) --}}
 <div class="row g-3 mb-4">
     @php
@@ -58,7 +47,7 @@
         $inr = fn ($v) => '₹' . number_format($v, 0);
         $kpis = [
             ['Active Cases', $activeCases, $unallocatedCases . ' unallocated · ' . $totalCases . ' total', 'bi-briefcase', 'blue', auth()->user()->can('allocations.view') ? route('allocations.index', ['allocation' => 'all']) : null],
-            ['Outstanding', $inr($totalOutstanding), 'On active cases', 'bi-exclamation-circle', 'orange', null],
+            ['Total Due Amount', $inr($totalOutstanding), 'On active cases', 'bi-exclamation-circle', 'orange', null],
             ['Collected This Month', $inr($monthCollected), 'Today ' . $inr($todayCollected) . ' · ' . $collectionEfficiency . '% recovered', 'bi-cash-stack', 'green', auth()->user()->can('collections.view') ? route('collections.index') : null],
             ['Awaiting Verification', $pendingReceiptCount, $inr($pendingReceiptAmount) . ' in receipts', 'bi-patch-check', 'teal', auth()->user()->can('collections.view') ? route('collections.index', ['status' => 'pending']) : null],
             ['Follow-ups Today', $followUpsToday, $followUpsOverdue . ' overdue', 'bi-telephone-outbound', 'blue', auth()->user()->can('followups.view') ? route('follow-ups.index', ['tab' => $followUpsOverdue ? 'overdue' : 'today']) : null],
@@ -86,7 +75,7 @@
 <div class="row g-3 mb-4">
     <div class="col-xl-4">
         <div class="content-card h-100">
-            <h6 class="fw-bold mb-1">Outstanding by Bucket</h6>
+            <h6 class="fw-bold mb-1">Total Due Amount by Bucket</h6>
             <p class="text-muted small mb-3">Active cases by days past due</p>
             @php $maxAmt = max(1, (float) $byBucket->max('amount')); @endphp
             @foreach(\App\Models\CollectionCase::BUCKETS as $b)

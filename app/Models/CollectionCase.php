@@ -29,6 +29,7 @@ class CollectionCase extends Model
         'customer_name', 'mobile', 'alternate_mobile', 'address', 'city', 'pincode',
         'outstanding_amount', 'emi_amount', 'dpd', 'bucket', 'status', 'last_follow_up_on', 'created_by',
         'allocation_date', 'lot_no', 'pos_amount', 'mad_amount', 'bank_status', 'source_case_status', 'import_data',
+        'team_leader_id', 'product_manager_id',
     ];
 
     protected function casts(): array
@@ -83,6 +84,29 @@ class CollectionCase extends Model
     public static function bucketRange(?string $bucket): string
     {
         return self::BUCKET_RANGES[$bucket] ?? '';
+    }
+
+    /** A column of the uploaded allocation row that has no field of its own (e.g. "Cbc", "Lpp", "Total Due Emi", "Alid"). */
+    public function extra(string $column): mixed
+    {
+        $want = strtolower(preg_replace('/[^a-z0-9]+/i', '_', trim($column)));
+        foreach ((array) $this->import_data as $key => $value) {
+            if (strtolower(trim(preg_replace('/[^a-z0-9]+/i', '_', (string) $key), '_')) === $want) {
+                return $value;
+            }
+        }
+
+        return null;
+    }
+
+    public function teamLeader(): BelongsTo
+    {
+        return $this->belongsTo(Employee::class, 'team_leader_id');
+    }
+
+    public function productManager(): BelongsTo
+    {
+        return $this->belongsTo(Employee::class, 'product_manager_id');
     }
 
     public function agency(): BelongsTo
@@ -201,7 +225,12 @@ class CollectionCase extends Model
                 ->whereHas('officeDetails', fn ($o) => $o->where($col, $name ?: '__none__'))
                 ->pluck('employees.id');
 
-            return $q->whereHas('currentAllocations', fn ($a) => $a->where('role_type', 'FOS')->whereIn('employee_id', $fosIds));
+            // ...or cases whose allocation file names this person as Team Leader / Product Manager (works without a FOS Mapping)
+            $direct = $user->hasRole('TEAM LEADER') ? 'team_leader_id' : 'product_manager_id';
+
+            return $q->where(fn ($w) => $w
+                ->whereHas('currentAllocations', fn ($a) => $a->where('role_type', 'FOS')->whereIn('employee_id', $fosIds))
+                ->orWhere($direct, $employeeId ?? 0));
         }
 
         // TCO Manager: cases handled by tele callers

@@ -27,7 +27,7 @@
     @include('partials.flash')
 
     <div class="row g-3 mb-3">
-        <div class="col-md-3"><div class="content-card"><p class="text-muted mb-1">Outstanding</p><h4 class="fw-bold mb-0">₹{{ number_format($case->outstanding_amount, 2) }}</h4></div></div>
+        <div class="col-md-3"><div class="content-card"><p class="text-muted mb-1">Total Due Amount</p><h4 class="fw-bold mb-0">₹{{ number_format($case->outstanding_amount, 2) }}</h4></div></div>
         <div class="col-md-3"><div class="content-card"><p class="text-muted mb-1">Collected (verified)</p><h4 class="fw-bold mb-0 text-success">₹{{ number_format($collected, 2) }}</h4></div></div>
         <div class="col-md-3"><div class="content-card"><p class="text-muted mb-1">Balance</p><h4 class="fw-bold mb-0">₹{{ number_format($balance, 2) }}</h4></div></div>
         <div class="col-md-3"><div class="content-card"><p class="text-muted mb-1">EMI</p><h4 class="fw-bold mb-0">{{ $case->emi_amount ? '₹' . number_format($case->emi_amount, 2) : '-' }}</h4></div></div>

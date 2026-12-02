@@ -68,7 +68,7 @@
                 </div>
 
                 <div class="col-md-3">
-                    <label class="form-label">Outstanding Amount (₹) <span class="text-danger">*</span></label>
+                    <label class="form-label">Total Due Amount (₹) <span class="text-danger">*</span></label>
                     <input type="number" step="0.01" min="0" name="outstanding_amount" value="{{ old('outstanding_amount', $case->outstanding_amount) }}" class="form-control" required>
                 </div>
                 <div class="col-md-3">

@@ -117,7 +117,10 @@ class RoleDashboardController extends Controller
             case 'team-leader':
             case 'product-manager':
                 $ids = $this->teamIds($type, $person, $everything);
-                return $q->whereHas('currentAllocations', fn ($a) => $a->where('role_type', 'FOS')->whereIn('employee_id', $ids));
+                $direct = $type === 'team-leader' ? 'team_leader_id' : 'product_manager_id';
+                return $q->where(fn ($w) => $w
+                    ->whereHas('currentAllocations', fn ($a) => $a->where('role_type', 'FOS')->whereIn('employee_id', $ids))
+                    ->when(! $everything, fn ($x) => $x->orWhere($direct, $person->id)));
 
             case 'tco-manager':
                 return $q->whereHas('currentAllocations', fn ($a) => $a->where('role_type', 'TCO'));
@@ -134,8 +137,14 @@ class RoleDashboardController extends Controller
     {
         $col = $type === 'team-leader' ? 'team_leader_name' : 'product_manager_name';
 
+        $direct = $type === 'team-leader' ? 'team_leader_id' : 'product_manager_id';
+
         return Employee::ofType(['FOS'])
-            ->when(! $everything, fn ($q) => $q->whereHas('officeDetails', fn ($o) => $o->where($col, $person->name_as_per_aadhaar)))
+            ->when(! $everything, fn ($q) => $q->where(fn ($w) => $w
+                ->whereHas('officeDetails', fn ($o) => $o->where($col, $person->name_as_per_aadhaar))
+                // FOS holding cases that the allocation file assigned to this person directly
+                ->orWhereIn('employees.id', \App\Models\CaseAllocation::whereNull('released_at')->where('role_type', 'FOS')
+                    ->whereIn('case_id', CollectionCase::where($direct, $person->id)->select('id'))->select('employee_id'))))
             ->pluck('employees.id');
     }
 

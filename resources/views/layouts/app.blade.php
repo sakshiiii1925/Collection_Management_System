@@ -34,7 +34,8 @@
                     <i class="bi bi-grid-1x2"></i>
                     <span>Dashboard</span>
                 </a>
-                @if(auth()->user()->hasAnyRole(['Super Admin', 'HR Executive']))
+                {{-- Per-role dashboards are listed for HR Executive only; the Super Admin just uses the main Dashboard. --}}
+                @if(auth()->user()->hasRole('HR Executive') && ! auth()->user()->hasRole('Super Admin'))
                 <div class="menu-sub">
                     <a href="{{ route('manager.dashboard') }}" class="{{ request()->routeIs('manager.dashboard') ? 'active' : '' }}">Manager</a>
                     <a href="{{ route('branch-manager.dashboard') }}" class="{{ request()->routeIs('branch-manager.dashboard') ? 'active' : '' }}">Branch Manager</a>
@@ -79,16 +80,21 @@
                 @endif
 
                 @if(auth()->user()->can('allocations.view'))
-                <a href="{{ route('allocations.index') }}" class="menu-item {{ request()->routeIs('allocations.*', 'cases.*') ? 'active' : '' }}">
+                <a href="{{ route('allocations.list') }}" class="menu-item {{ request()->routeIs('allocations.*', 'cases.*') ? 'active' : '' }}">
                     <i class="bi bi-folder2-open"></i>
                     <span>Allocation</span>
                 </a>
                 @if(request()->routeIs('allocations.*', 'cases.*'))
                 <div class="menu-sub">
-                    <a href="{{ route('allocations.index') }}" class="{{ request()->routeIs('allocations.index', 'cases.*') ? 'active' : '' }}">Allocation</a>
+                    <a href="{{ route('allocations.list') }}" class="{{ request()->routeIs('allocations.list', 'allocations.index', 'cases.*') ? 'active' : '' }}">Allocation List</a>
+                    <a href="{{ route('allocations.report') }}" class="{{ request()->routeIs('allocations.report*') ? 'active' : '' }}">Allocation Report (IR)</a>
+                    <a href="{{ route('allocations.monthly') }}" class="{{ request()->routeIs('allocations.monthly*') ? 'active' : '' }}">Monthly Allocation</a>
+                    <a href="{{ route('allocations.download') }}" class="{{ request()->routeIs('allocations.download*') ? 'active' : '' }}">Allocation Download</a>
                     @can('allocations.assign')
                     <a href="{{ route('allocations.import') }}" class="{{ request()->routeIs('allocations.import*') ? 'active' : '' }}">Allocation Data Upload</a>
                     <a href="{{ route('allocations.reallocation') }}" class="{{ request()->routeIs('allocations.reallocation') ? 'active' : '' }}">FOS Reallocation</a>
+                    <a href="{{ route('allocations.tco-reallocation') }}" class="{{ request()->routeIs('allocations.tco-reallocation') ? 'active' : '' }}">TCO Reallocation</a>
+                    <a href="{{ route('allocations.delete') }}" class="{{ request()->routeIs('allocations.delete*') ? 'active' : '' }}">Allocation Delete</a>
                     @endcan
                 </div>
                 @endif

@@ -72,7 +72,7 @@
             <table class="table table-hover align-middle mb-0">
                 <thead class="table-light">
                     <tr>
-                        <th>Case No</th><th>Customer</th><th>Finance</th><th class="text-end">Outstanding</th>
+                        <th>Case No</th><th>Customer</th><th>Finance</th><th class="text-end">Total Due Amount</th>
                         <th class="text-end">Balance</th><th>DPD</th><th>FOS</th><th>TCO</th><th>Status</th><th></th>
                     </tr>
                 </thead>
