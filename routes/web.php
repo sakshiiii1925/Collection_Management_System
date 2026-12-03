@@ -145,6 +145,17 @@ Route::middleware('auth')->group(function () {
 
     // ---- Follow-ups ----
     Route::get('/follow-ups', [FollowUpController::class, 'index'])->name('follow-ups.index');
+    // Follow-up data upload wizard (permission enforced inside the controller)
+    $fuImport = \App\Http\Controllers\FollowUpImportController::class;
+    Route::get('/follow-ups/import', [$fuImport, 'form'])->name('follow-ups.import');
+    Route::post('/follow-ups/import/source', [$fuImport, 'source'])->name('follow-ups.import.source');
+    Route::get('/follow-ups/import/mapping', [$fuImport, 'mapping'])->name('follow-ups.import.mapping');
+    Route::post('/follow-ups/import/mapping', [$fuImport, 'saveMapping'])->name('follow-ups.import.mapping.save');
+    Route::get('/follow-ups/import/validate', [$fuImport, 'validateData'])->name('follow-ups.import.validate');
+    Route::post('/follow-ups/import', [$fuImport, 'import'])->name('follow-ups.import.store');
+    Route::get('/follow-ups/import/results', [$fuImport, 'results'])->name('follow-ups.import.results');
+    Route::post('/follow-ups/import/cancel', [$fuImport, 'cancel'])->name('follow-ups.import.cancel');
+    Route::get('/follow-ups/import/template', [$fuImport, 'template'])->name('follow-ups.import.template');
     Route::post('/cases/{case}/follow-ups', [FollowUpController::class, 'store'])->name('follow-ups.store');
     Route::put('/follow-ups/{followUp}/complete', [FollowUpController::class, 'complete'])->name('follow-ups.complete');
     Route::put('/follow-ups/{followUp}/cancel', [FollowUpController::class, 'cancel'])->name('follow-ups.cancel');
@@ -152,6 +163,23 @@ Route::middleware('auth')->group(function () {
     // ---- Collections (receipts) ----
     Route::get('/collections', [CollectionReceiptController::class, 'index'])->name('collections.index');
     Route::get('/collections/create', [CollectionReceiptController::class, 'create'])->name('collections.create');
+    Route::get('/collections/approval', [CollectionReceiptController::class, 'approval'])->name('collections.approval');
+    Route::get('/collections/pending', [CollectionReceiptController::class, 'pending'])->name('collections.pending');
+    Route::get('/collections/approved', [CollectionReceiptController::class, 'approved'])->name('collections.approved');
+    Route::post('/collections/bulk-verify', [CollectionReceiptController::class, 'bulkVerify'])->name('collections.bulk-verify');
+    Route::get('/collections/daily', [CollectionReceiptController::class, 'daily'])->name('collections.daily');
+    Route::get('/collections/daily/export', [CollectionReceiptController::class, 'dailyExport'])->name('collections.daily.export');
+    // Loan collection data upload wizard (permissions are enforced inside the controller)
+    $collImport = \App\Http\Controllers\CollectionImportController::class;
+    Route::get('/collections/import', [$collImport, 'form'])->name('collections.import');
+    Route::post('/collections/import/source', [$collImport, 'source'])->name('collections.import.source');
+    Route::get('/collections/import/mapping', [$collImport, 'mapping'])->name('collections.import.mapping');
+    Route::post('/collections/import/mapping', [$collImport, 'saveMapping'])->name('collections.import.mapping.save');
+    Route::get('/collections/import/validate', [$collImport, 'validateData'])->name('collections.import.validate');
+    Route::post('/collections/import', [$collImport, 'import'])->name('collections.import.store');
+    Route::get('/collections/import/results', [$collImport, 'results'])->name('collections.import.results');
+    Route::post('/collections/import/cancel', [$collImport, 'cancel'])->name('collections.import.cancel');
+    Route::get('/collections/import/template', [$collImport, 'template'])->name('collections.import.template');
     Route::get('/collections/export', [CollectionReceiptController::class, 'export'])->name('collections.export');
     Route::post('/collections', [CollectionReceiptController::class, 'store'])->name('collections.store');
     Route::post('/collections/{receipt}/verify', [CollectionReceiptController::class, 'verify'])->name('collections.verify');

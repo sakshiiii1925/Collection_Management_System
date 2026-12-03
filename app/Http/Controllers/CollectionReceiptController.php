@@ -18,11 +18,11 @@ class CollectionReceiptController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware('permission:collections.view', only: ['index']),
+            new Middleware('permission:collections.view', only: ['index', 'daily', 'pending', 'approved']),
             new Middleware('permission:collections.create', only: ['create', 'store']),
             new Middleware('permission:collections.edit', only: ['destroy']),
-            new Middleware('permission:collections.verify', only: ['verify', 'reject']),
-            new Middleware('permission:collections.export', only: ['export']),
+            new Middleware('permission:collections.verify', only: ['verify', 'reject', 'bulkVerify', 'approval']),
+            new Middleware('permission:collections.export', only: ['export', 'dailyExport']),
         ];
     }
 
@@ -84,6 +84,33 @@ class CollectionReceiptController extends Controller implements HasMiddleware
             'collected_on' => ['required', 'date', 'before_or_equal:today'],
             'collected_by' => ['nullable', 'exists:employees,id'],
             'remarks' => ['nullable', 'string', 'max:255'],
+            'collection_mode' => ['nullable', Rule::in(array_keys(CollectionReceipt::COLLECTION_MODES))],
+            'online_mode' => ['nullable', Rule::in(array_keys(CollectionReceipt::ONLINE_MODES))],
+            'payee_type' => ['nullable', Rule::in(array_keys(CollectionReceipt::PAYEE_TYPES))],
+            'receipt_type' => ['nullable', Rule::in(array_keys(CollectionReceipt::RECEIPT_TYPES))],
+            'no_of_emi' => ['nullable', 'integer', 'min:0', 'max:999'],
+            'total_emi' => ['nullable', 'numeric', 'min:0', 'max:999999999999'],
+            'cbc_amount' => ['nullable', 'numeric', 'min:0', 'max:999999999999'],
+            'lpp_amount' => ['nullable', 'numeric', 'min:0', 'max:999999999999'],
+            'other_amount' => ['nullable', 'numeric', 'min:0', 'max:999999999999'],
+            'fc_amount' => ['nullable', 'numeric', 'min:0', 'max:999999999999'],
+            'settlement_amount' => ['nullable', 'numeric', 'min:0', 'max:999999999999'],
+            'loan_reenter_amount' => ['nullable', 'numeric', 'min:0', 'max:999999999999'],
+            'cheque_date' => ['nullable', 'date'],
+            'cheque_no' => ['nullable', 'string', 'max:40'],
+            'micr_no' => ['nullable', 'string', 'max:40'],
+            'bank_name' => ['nullable', 'string', 'max:120'],
+            'repo_date' => ['nullable', 'date'],
+            'repo_kit_no' => ['nullable', 'string', 'max:60'],
+            'parking_date' => ['nullable', 'date'],
+            'yard_name' => ['nullable', 'string', 'max:120'],
+            'vehicle_model' => ['nullable', 'string', 'max:120'],
+            'vehicle_reg_no' => ['nullable', 'string', 'max:40'],
+            'vehicle_engine_no' => ['nullable', 'string', 'max:60'],
+            'chassis_no' => ['nullable', 'string', 'max:60'],
+            'repo_col_type' => ['nullable', 'string', 'max:60'],
+            'repo_team' => ['nullable', 'string', 'max:120'],
+            'vehicle_handover' => ['nullable', 'boolean'],
         ], ['reference_no.required_unless' => 'A reference / cheque / UTR number is required for non-cash payments.']);
 
         $case = CollectionCase::visibleTo($request->user())->active()->find($data['case_id']);
@@ -180,5 +207,289 @@ class CollectionReceiptController extends Controller implements HasMiddleware
             });
             fclose($out);
         }, 'collections_' . now()->format('Ymd_His') . '.csv', ['Content-Type' => 'text/csv']);
+    }
+
+    // ------------------------------------------------------------------
+    // Pending for Approval / Approved Collection lists
+    // ------------------------------------------------------------------
+    /** Shared filters of the two lists (finance, product, loan no, collector, dates, payment mode). */
+    private function listQuery(Request $request, ?string $status)
+    {
+        return $this->filtered($request)
+            ->when($status !== null, fn ($q) => $q->where('status', $status))
+            ->when($request->filled('finance_name'), fn ($q) => $q->whereHas('case', fn ($c) => $c->where('finance_name', $request->finance_name)))
+            ->when($request->filled('product'), fn ($q) => $q->whereHas('case', fn ($c) => $c->where('product', $request->product)))
+            ->when($request->filled('loan_no'), fn ($q) => $q->whereHas('case', fn ($c) => $c->where('loan_account_no', 'like', '%' . trim($request->loan_no) . '%')))
+            ->with(['case.currentFos.employee', 'case.currentTco.employee', 'case.productManager', 'case.branch', 'collector', 'creator', 'verifier']);
+    }
+
+    private function listFilters(): array
+    {
+        return [
+            'finances' => \App\Models\EmployeeOfficeDetail::FINANCES,
+            'products' => \App\Models\EmployeeOfficeDetail::PRODUCTS,
+            'staff' => Employee::ofType(['FOS', 'TCO'])->orderBy('name_as_per_aadhaar')->get(['id', 'name_as_per_aadhaar']),
+        ];
+    }
+
+    public function pending(Request $request)
+    {
+        // `status` is fixed by the page; ignore a stray ?status=
+        $request->query->remove('status');
+        $request->request->remove('status');
+        $query = $this->listQuery($request, 'pending');
+
+        return view('collections.pending', $this->listFilters() + [
+            'receipts' => (clone $query)->orderBy('collected_on')->orderBy('id')->paginate(50)->withQueryString(),
+            'total' => (clone $query)->sum('amount'),
+            'count' => (clone $query)->count(),
+        ]);
+    }
+
+    public function approved(Request $request)
+    {
+        $request->query->remove('status');
+        $request->request->remove('status');
+        $request->merge([
+            'from' => $request->input('from', now()->startOfMonth()->toDateString()),
+            'to' => $request->input('to', now()->toDateString()),
+        ]);
+        $query = $this->listQuery($request, 'verified');
+
+        return view('collections.approved', $this->listFilters() + [
+            'receipts' => (clone $query)->orderByDesc('collected_on')->orderByDesc('id')->paginate(50)->withQueryString(),
+            'total' => (clone $query)->sum('amount'),
+            'count' => (clone $query)->count(),
+            'from' => $request->input('from'),
+            'to' => $request->input('to'),
+        ]);
+    }
+
+    /** Approve or reject many pending receipts at once. */
+    public function bulkVerify(Request $request)
+    {
+        $data = $request->validate([
+            'action' => ['required', 'in:approve,reject'],
+            'receipt_ids' => ['required', 'array', 'min:1'],
+            'receipt_ids.*' => ['integer'],
+            'remarks' => ['required_if:action,reject', 'nullable', 'string', 'max:255'],
+        ], [
+            'receipt_ids.required' => 'Tick at least one receipt.',
+            'remarks.required_if' => 'Give a reason for rejecting the receipts.',
+        ]);
+
+        $receipts = CollectionReceipt::query()
+            ->whereIn('id', $data['receipt_ids'])->where('status', 'pending')
+            ->whereIn('case_id', CollectionCase::visibleTo($request->user())->select('id'))
+            ->with('case')->orderBy('collected_on')->orderBy('id')->get();
+
+        if ($receipts->isEmpty()) {
+            return back()->withErrors(['receipt_ids' => 'None of the selected receipts can be processed (already handled, or not available to you).']);
+        }
+
+        $done = 0;
+        $failed = [];
+        foreach ($receipts as $receipt) {
+            if ($data['action'] === 'reject') {
+                $receipt->update(['status' => 'rejected', 'verified_by' => $request->user()->id, 'verified_at' => now(), 'remarks' => $data['remarks']]);
+                $done++;
+
+                continue;
+            }
+            // Oldest receipts first, so when several exceed the balance the earlier ones win
+            $case = CollectionCase::find($receipt->case_id);
+            if ((float) $receipt->amount > $case->balance() + 0.001) {
+                $failed[] = $receipt->receipt_no;
+
+                continue;
+            }
+            DB::transaction(function () use ($receipt, $case, $request) {
+                $receipt->update(['status' => 'verified', 'verified_by' => $request->user()->id, 'verified_at' => now()]);
+                $case->refreshPaymentStatus();
+            });
+            $done++;
+        }
+
+        $verb = $data['action'] === 'approve' ? 'approved' : 'rejected';
+        $back = back()->with('success', "{$done} receipt(s) {$verb}.");
+        if ($failed) {
+            $back->withErrors(['receipt_ids' => count($failed) . ' receipt(s) were not approved because they exceed the case\'s remaining balance: ' . implode(', ', array_slice($failed, 0, 10)) . (count($failed) > 10 ? ' …' : '') . '.']);
+        }
+
+        return $back;
+    }
+
+    /** Admin approval screen: every receipt with its full details, approve / reject one or many. */
+    public function approval(Request $request)
+    {
+        if (! $request->has('status')) {
+            $request->query->set('status', 'pending');
+        } elseif ($request->input('status') === 'all') {
+            $request->query->remove('status');
+        }
+        $query = $this->listQuery($request, null);
+        $paginator = (clone $query)->orderBy('collected_on')->orderBy('id')->paginate(50)->withQueryString();
+        $rows = $paginator->getCollection()->map(fn ($r) => ['id' => $r->id, 'pending' => $r->status === 'pending', 'cells' => $this->approvalRow($r)]);
+
+        return view('collections.approval', $this->listFilters() + [
+            'paginator' => $paginator,
+            'rows' => $rows,
+            'headings' => array_keys($this->approvalRow(new CollectionReceipt())),
+            'total' => (clone $query)->sum('amount'),
+            'count' => (clone $query)->count(),
+            'statusFilter' => $request->input('status', 'all'),
+        ]);
+    }
+
+    /** Columns of the admin approval screen, in display order. */
+    private function approvalRow(CollectionReceipt $r): array
+    {
+        $c = $r->case;
+        $emp = fn ($e) => $e?->name_as_per_aadhaar;
+        $d = fn ($v) => $v?->format('d-m-Y');
+
+        return [
+            'Loan No' => $c?->loan_account_no ?: $c?->case_no,
+            'Finance' => $c?->finance_name,
+            'Product' => $c?->product,
+            'Customer Name' => $c?->customer_name,
+            'Approval' => ['verified' => 'Approved', 'pending' => 'Pending', 'rejected' => 'Rejected'][$r->status] ?? ucfirst((string) $r->status),
+            'Collection Mode' => CollectionReceipt::COLLECTION_MODES[$r->collection_mode] ?? $r->collection_mode,
+            'Payment Mode' => CollectionReceipt::MODES[$r->mode] ?? $r->mode,
+            'Online Mode' => CollectionReceipt::ONLINE_MODES[$r->online_mode] ?? $r->online_mode,
+            'Loan Bucket' => $c?->bucket,
+            'Case Status' => CollectionCase::STATUSES[$c?->status] ?? $c?->status,
+            'FOS Name' => $emp($r->collector) ?: $emp($c?->currentFos?->employee),
+            'Paid Amount' => $r->amount,
+            'Total EMI' => $r->total_emi,
+            'CBC' => $r->cbc_amount,
+            'LPP' => $r->lpp_amount,
+            'Other Amonut' => $r->other_amount,
+            'Loan Reenter Amount' => $r->loan_reenter_amount,
+            'Cheque/DD/TR Date' => $d($r->cheque_date),
+            'Cheque/DD No' => $r->cheque_no ?: ($r->mode === 'cheque' ? $r->reference_no : null),
+            'Bank Name' => $r->bank_name,
+            'Payee Type' => CollectionReceipt::PAYEE_TYPES[$r->payee_type] ?? $r->payee_type,
+            'Receipt No' => $r->receipt_no,
+            'Receipt Date' => $d($r->collected_on),
+            'Repo Date' => $d($r->repo_date),
+            'Repo Kit No' => $r->repo_kit_no,
+            'Parking Date' => $d($r->parking_date),
+            'Yard Name' => $r->yard_name,
+            'Vehicle Model' => $r->vehicle_model,
+            'Repo Col Type' => $r->repo_col_type,
+            'Repo Team' => $r->repo_team,
+            'Vehicle Handover' => $r->vehicle_handover === null ? null : ($r->vehicle_handover ? 'Yes' : 'No'),
+            'Remarks' => $r->remarks,
+            'Branch' => $c?->branch?->name,
+            'Product Namager' => $emp($c?->productManager),
+            'TCO' => $emp($c?->currentTco?->employee),
+            'Loan Pos' => $c?->pos_amount,
+            'No Emi' => $r->no_of_emi,
+            'Receipt Type' => CollectionReceipt::RECEIPT_TYPES[$r->receipt_type] ?? $r->receipt_type,
+        ];
+    }
+
+    // ------------------------------------------------------------------
+    // Daily Collection List (one row per receipt, date-wise)
+    // ------------------------------------------------------------------
+    private function dailyQuery(Request $request)
+    {
+        $from = $request->input('from', now()->toDateString());
+        $to = $request->input('to', $from);
+
+        return $this->filtered($request->merge(['from' => $from, 'to' => $to]))
+            ->when($request->filled('finance_name'), fn ($q) => $q->whereHas('case', fn ($c) => $c->where('finance_name', $request->finance_name)))
+            ->when($request->filled('product'), fn ($q) => $q->whereHas('case', fn ($c) => $c->where('product', $request->product)))
+            ->when($request->filled('loan_no'), fn ($q) => $q->whereHas('case', fn ($c) => $c->where('loan_account_no', 'like', '%' . trim($request->loan_no) . '%')))
+            ->with(['case.currentFos.employee', 'collector', 'creator']);
+    }
+
+    /** Column headings + values, in the order shown on screen and in the CSV. */
+    private function dailyRow(CollectionReceipt $r): array
+    {
+        $c = $r->case;
+        $fos = $r->collector?->name_as_per_aadhaar ?: $c?->currentFos?->employee?->name_as_per_aadhaar;
+        $d = fn ($v) => $v?->format('d-m-Y');
+        $approval = ['verified' => 'Approved', 'pending' => 'Pending', 'rejected' => 'Rejected'][$r->status] ?? ucfirst((string) $r->status);
+
+        return [
+            'Loan No' => $c?->loan_account_no ?: $c?->case_no,
+            'Customer Name' => $c?->customer_name,
+            'Finance' => $c?->finance_name,
+            'Product' => $c?->product,
+            'Approval' => $approval,
+            'Collection Mode' => CollectionReceipt::COLLECTION_MODES[$r->collection_mode] ?? $r->collection_mode,
+            'Payment Mode' => CollectionReceipt::MODES[$r->mode] ?? $r->mode,
+            'Online Mode' => CollectionReceipt::ONLINE_MODES[$r->online_mode] ?? $r->online_mode,
+            'Bucket' => $c?->bucket,
+            'FOS Name' => $fos,
+            'Paid Amount' => $r->amount,
+            'Total EMI' => $r->total_emi,
+            'CBC' => $r->cbc_amount,
+            'LPP' => $r->lpp_amount,
+            'Other Amonut' => $r->other_amount,
+            'FC Amount' => $r->fc_amount,
+            'Settlement Amount' => $r->settlement_amount,
+            'Loan Reenter Amount' => $r->loan_reenter_amount,
+            'Cheque/DD/TR Date' => $d($r->cheque_date),
+            'Cheque/DD No' => $r->cheque_no ?: ($r->mode === 'cheque' ? $r->reference_no : null),
+            'Cheque Dd Micr No' => $r->micr_no,
+            'Bank Name' => $r->bank_name,
+            'Receipts Made By' => $r->creator?->getRoleNames()->first(),
+            'Receipts Made Name' => $r->creator?->name,
+            'Payee Type' => CollectionReceipt::PAYEE_TYPES[$r->payee_type] ?? $r->payee_type,
+            'Receipt No' => $r->receipt_no,
+            'Receipt Date' => $d($r->collected_on),
+            'Repo Date' => $d($r->repo_date),
+            'Repo Kit No' => $r->repo_kit_no,
+            'Parking Date' => $d($r->parking_date),
+            'Yard Name' => $r->yard_name,
+            'Vehicle Model' => $r->vehicle_model,
+            'Vehicle Reg No' => $r->vehicle_reg_no,
+            'Vehicle Engin No' => $r->vehicle_engine_no,
+            'Chasis No' => $r->chassis_no,
+            'Repo Col Type' => $r->repo_col_type,
+            'Repo Team' => $r->repo_team,
+            'Vehicle Handover' => $r->vehicle_handover === null ? null : ($r->vehicle_handover ? 'Yes' : 'No'),
+            'Remarks' => $r->remarks,
+            'Loan Pos' => $c?->pos_amount,
+        ];
+    }
+
+    public function daily(Request $request)
+    {
+        $query = $this->dailyQuery($request);
+        $paginator = (clone $query)->orderBy('collected_on')->orderBy('id')->paginate(50)->withQueryString();
+
+        return view('collections.daily', [
+            'rows' => $paginator->through(fn ($r) => $this->dailyRow($r)),
+            'paginator' => $paginator,
+            'headings' => array_keys($this->dailyRow(new CollectionReceipt())),
+            'total' => (clone $query)->sum('amount'),
+            'count' => (clone $query)->count(),
+            'from' => $request->input('from'),
+            'to' => $request->input('to'),
+            'finances' => \App\Models\EmployeeOfficeDetail::FINANCES,
+            'products' => \App\Models\EmployeeOfficeDetail::PRODUCTS,
+            'staff' => Employee::ofType(['FOS', 'TCO'])->orderBy('name_as_per_aadhaar')->get(['id', 'name_as_per_aadhaar']),
+        ]);
+    }
+
+    public function dailyExport(Request $request): StreamedResponse
+    {
+        $query = $this->dailyQuery($request)->orderBy('collected_on')->orderBy('id');
+        $headings = array_keys($this->dailyRow(new CollectionReceipt()));
+
+        return response()->streamDownload(function () use ($query, $headings) {
+            $out = fopen('php://output', 'w');
+            fputcsv($out, $headings);
+            $query->chunk(500, function ($rows) use ($out) {
+                foreach ($rows as $r) {
+                    fputcsv($out, array_values($this->dailyRow($r)));
+                }
+            });
+            fclose($out);
+        }, 'daily_collection_' . now()->format('Ymd_His') . '.csv', ['Content-Type' => 'text/csv']);
     }
 }

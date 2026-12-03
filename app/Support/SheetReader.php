@@ -15,32 +15,60 @@ class SheetReader
         return preg_replace('/[^a-z0-9_]/', '', preg_replace('/[\s\-]+/', '_', strtolower(trim($value))));
     }
 
-    public static function read(string $path, string $extension): array
+    public static function read(string $path, string $extension, bool $hasHeader = true, ?string $delimiter = null, string $enclosure = '"'): array
     {
-        return strtolower($extension) === 'xlsx' ? self::readXlsx($path) : self::readDelimited($path);
+        return strtolower($extension) === 'xlsx' ? self::readXlsx($path, $hasHeader) : self::readDelimited($path, $hasHeader, $delimiter, $enclosure);
     }
 
     /** Pasted text with a user-chosen separator and "optionally enclosed by" character. */
-    public static function readText(string $text, string $delimiter, string $enclosure = '"'): array
+    public static function readText(string $text, string $delimiter, string $enclosure = '"', bool $hasHeader = true): array
     {
         $handle = fopen('php://temp', 'r+');
         fwrite($handle, preg_replace('/^\xEF\xBB\xBF/', '', $text));
         rewind($handle);
 
-        return self::readHandle($handle, $delimiter, $enclosure);
+        return self::readHandle($handle, $delimiter, $enclosure, $hasHeader);
     }
 
-    private static function readDelimited(string $path): array
+    private static function readDelimited(string $path, bool $hasHeader = true, ?string $delimiter = null, string $enclosure = '"'): array
     {
         $handle = fopen($path, 'r');
         if (! $handle) {
             throw new \RuntimeException('Unable to read the uploaded file.');
         }
 
-        return self::readHandle($handle, null, '"');
+        return self::readHandle($handle, $delimiter, $enclosure, $hasHeader);
     }
 
-    private static function readHandle($handle, ?string $delimiter, string $enclosure): array
+    /** Turn raw rows into rows keyed by header (first row, or column_1, column_2 ... when there is no header row). */
+    private static function rowsFromMatrix(array $matrix, bool $hasHeader): array
+    {
+        if (! $matrix) {
+            return [];
+        }
+        if ($hasHeader) {
+            $headers = array_map([self::class, 'normalizeHeader'], array_shift($matrix));
+        } else {
+            $max = max(array_map('count', $matrix));
+            $headers = array_map(fn ($i) => 'column_' . ($i + 1), range(0, $max - 1));
+        }
+        $rows = [];
+        foreach ($matrix as $line) {
+            $values = [];
+            foreach ($headers as $i => $h) {
+                if ($h !== '') {
+                    $values[$h] = trim((string) ($line[$i] ?? ''));
+                }
+            }
+            if (count(array_filter($values, fn ($v) => $v !== ''))) {
+                $rows[] = $values;
+            }
+        }
+
+        return $rows;
+    }
+
+    private static function readHandle($handle, ?string $delimiter, string $enclosure, bool $hasHeader = true): array
     {
         if ($delimiter === null) {
             $first = (string) fgets($handle);
@@ -49,29 +77,18 @@ class SheetReader
         }
         $enclosure = $enclosure === '' ? "\x01" : substr($enclosure, 0, 1); // "\x01" = effectively no enclosure
 
-        do {
-            $headerRow = fgetcsv($handle, 0, $delimiter, $enclosure) ?: [];
-        } while ($headerRow !== [] && count(array_filter($headerRow, fn ($v) => trim((string) $v) !== '')) === 0 && ! feof($handle));
-        $headers = array_map([self::class, 'normalizeHeader'], $headerRow);
-        $rows = [];
+        $matrix = [];
         while (($values = fgetcsv($handle, 0, $delimiter, $enclosure)) !== false) {
-            if (count(array_filter($values, fn ($v) => trim((string) $v) !== '')) === 0) {
-                continue;
+            if (count(array_filter($values, fn ($v) => trim((string) $v) !== '')) > 0) {
+                $matrix[] = $values;
             }
-            $mapped = [];
-            foreach ($headers as $i => $h) {
-                if ($h !== '') {
-                    $mapped[$h] = trim((string) ($values[$i] ?? ''));
-                }
-            }
-            $rows[] = $mapped;
         }
         fclose($handle);
 
-        return $rows;
+        return self::rowsFromMatrix($matrix, $hasHeader);
     }
 
-    private static function readXlsx(string $path): array
+    private static function readXlsx(string $path, bool $hasHeader = true): array
     {
         if (! class_exists(ZipArchive::class) || ! class_exists(DOMDocument::class)) {
             throw new \RuntimeException('XLSX upload needs the PHP zip and xml extensions. Enable them, or upload a CSV file.');
@@ -138,27 +155,8 @@ class SheetReader
             return [];
         }
         // Header row = first row with any text (files often start with blank rows)
-        $start = 0;
-        foreach ($matrix as $i => $line) {
-            if (count(array_filter($line, fn ($v) => trim((string) $v) !== '')) > 0) {
-                $start = $i;
-                break;
-            }
-        }
-        $headers = array_map([self::class, 'normalizeHeader'], $matrix[$start]);
-        $rows = [];
-        foreach (array_slice($matrix, $start + 1) as $line) {
-            $values = [];
-            foreach ($headers as $i => $h) {
-                if ($h !== '') {
-                    $values[$h] = trim((string) ($line[$i] ?? ''));
-                }
-            }
-            if (count(array_filter($values, fn ($v) => $v !== ''))) {
-                $rows[] = $values;
-            }
-        }
+        $matrix = array_values(array_filter($matrix, fn ($line) => count(array_filter($line, fn ($v) => trim((string) $v) !== '')) > 0));
 
-        return $rows;
+        return self::rowsFromMatrix($matrix, $hasHeader);
     }
 }

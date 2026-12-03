@@ -10,14 +10,37 @@ class CollectionReceipt extends Model
 {
     public const MODES = ['cash' => 'Cash', 'upi' => 'UPI', 'cheque' => 'Cheque', 'neft' => 'NEFT / Online'];
 
+    public const COLLECTION_MODES = ['field' => 'Field', 'office' => 'Office', 'online' => 'Online / Direct to bank'];
+    public const ONLINE_MODES = ['upi' => 'UPI', 'neft' => 'NEFT', 'imps' => 'IMPS', 'rtgs' => 'RTGS', 'qr' => 'QR Code', 'link' => 'Payment Link'];
+    public const RECEIPT_TYPES = ['emi' => 'EMI', 'part_payment' => 'Part Payment', 'foreclosure' => 'Foreclosure', 'settlement' => 'Settlement', 'repo_release' => 'Repo Release', 'other' => 'Other'];
+    public const PAYEE_TYPES = ['customer' => 'Customer', 'guarantor' => 'Guarantor', 'relative' => 'Relative', 'other' => 'Other'];
+
+    /** Optional detail columns shown on the Daily Collection List. */
+    public const DETAIL_FIELDS = [
+        'collection_mode', 'online_mode', 'payee_type', 'receipt_type', 'no_of_emi',
+        'total_emi', 'cbc_amount', 'lpp_amount', 'other_amount', 'fc_amount', 'settlement_amount', 'loan_reenter_amount',
+        'cheque_date', 'cheque_no', 'micr_no', 'bank_name',
+        'repo_date', 'repo_kit_no', 'parking_date', 'yard_name', 'vehicle_model', 'vehicle_reg_no', 'vehicle_engine_no',
+        'chassis_no', 'repo_col_type', 'repo_team', 'vehicle_handover',
+    ];
+
     protected $fillable = [
         'receipt_no', 'case_id', 'collected_by', 'amount', 'mode', 'reference_no', 'collected_on',
         'status', 'verified_by', 'verified_at', 'remarks', 'created_by',
+        'collection_mode', 'online_mode', 'payee_type', 'receipt_type', 'no_of_emi',
+        'total_emi', 'cbc_amount', 'lpp_amount', 'other_amount', 'fc_amount', 'settlement_amount', 'loan_reenter_amount',
+        'cheque_date', 'cheque_no', 'micr_no', 'bank_name',
+        'repo_date', 'repo_kit_no', 'parking_date', 'yard_name', 'vehicle_model', 'vehicle_reg_no', 'vehicle_engine_no',
+        'chassis_no', 'repo_col_type', 'repo_team', 'vehicle_handover',
     ];
 
     protected function casts(): array
     {
-        return ['amount' => 'decimal:2', 'collected_on' => 'date', 'verified_at' => 'datetime'];
+        return [
+            'amount' => 'decimal:2', 'collected_on' => 'date', 'verified_at' => 'datetime',
+            'cheque_date' => 'date', 'repo_date' => 'date', 'parking_date' => 'date',
+            'vehicle_handover' => 'boolean',
+        ];
     }
 
     public function case(): BelongsTo
@@ -28,6 +51,11 @@ class CollectionReceipt extends Model
     public function collector(): BelongsTo
     {
         return $this->belongsTo(Employee::class, 'collected_by');
+    }
+
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
     }
 
     public function verifier(): BelongsTo

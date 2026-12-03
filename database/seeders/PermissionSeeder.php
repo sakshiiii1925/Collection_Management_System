@@ -24,10 +24,10 @@ class PermissionSeeder extends Seeder
 
             'clients' => ['view', 'create', 'edit', 'delete'],
             'cases' => ['view', 'create', 'edit', 'delete', 'import'],
-            'followups' => ['view', 'create', 'edit'],
+            'followups' => ['view', 'create', 'edit', 'import'],
             'allocations' => ['view', 'import', 'create', 'edit', 'assign', 'export'],
 
-            'collections' => ['view', 'create', 'edit', 'verify', 'export'],
+            'collections' => ['view', 'create', 'edit', 'verify', 'export', 'import'],
             'tco' => ['view', 'assign', 'update', 'export'],
             'fos' => ['view', 'assign', 'update', 'verify', 'export'],
 

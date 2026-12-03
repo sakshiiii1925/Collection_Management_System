@@ -5,6 +5,8 @@
 
 @section('content')
 <div class="container-fluid">
+    @include('collections._tabs')
+
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
         <div>
             <h4 class="fw-bold mb-1">Collections</h4>

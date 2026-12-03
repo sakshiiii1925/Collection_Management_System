@@ -105,6 +105,14 @@
                     <i class="bi bi-telephone-outbound"></i>
                     <span>Follow-ups</span>
                 </a>
+                @if(request()->routeIs('follow-ups.*'))
+                <div class="menu-sub">
+                    <a href="{{ route('follow-ups.index') }}" class="{{ request()->routeIs('follow-ups.index') ? 'active' : '' }}">Follow-ups</a>
+                    @can('followups.import')
+                    <a href="{{ route('follow-ups.import') }}" class="{{ request()->routeIs('follow-ups.import*') ? 'active' : '' }}">Follow-up Data Upload</a>
+                    @endcan
+                </div>
+                @endif
                 @endif
 
                 @if(auth()->user()->can('collections.view'))
@@ -112,6 +120,18 @@
                     <i class="bi bi-cash-stack"></i>
                     <span>Collection</span>
                 </a>
+                @if(request()->routeIs('collections.*'))
+                <div class="menu-sub">
+                    <a href="{{ route('collections.index') }}" class="{{ request()->routeIs('collections.index', 'collections.create', 'collections.pending', 'collections.approved') ? 'active' : '' }}">Collection</a>
+                    @can('collections.verify')
+                    <a href="{{ route('collections.approval') }}" class="{{ request()->routeIs('collections.approval') ? 'active' : '' }}">Collection Approval</a>
+                    @endcan
+                    <a href="{{ route('collections.daily') }}" class="{{ request()->routeIs('collections.daily*') ? 'active' : '' }}">Daily Collection List</a>
+                    @can('collections.import')
+                    <a href="{{ route('collections.import') }}" class="{{ request()->routeIs('collections.import*') ? 'active' : '' }}">Collection Data Upload</a>
+                    @endcan
+                </div>
+                @endif
                 @endif
 
                 @if(auth()->user()->can('tco.view'))
