@@ -121,7 +121,7 @@
             <ul class="mb-0">
                 <li><strong>Loan No</strong> is the case number. If it already exists the case is <em>updated</em>; otherwise it is created.</li>
                 <li>The FOS / TCO come from <strong>Fos Emp Id</strong> / <strong>Tco Emp Id</strong>, or from <strong>Fos Name</strong> / <strong>Tele Caller</strong> written as <code>1897  NAME</code>. They must be <em>active</em> in Employee Master. A new person replaces the earlier one.</li>
-                <li><strong>Total Due Amount</strong> is the amount to recover; if blank, <strong>Pos</strong> is used. <strong>Bkt</strong> sets the bucket: 1 to 7 (also BKT-1 &hellip; BKT-6, 7+), BKT-X = 0 (current), WOFF = written off.</li>
+                <li><strong>Total Due Amount</strong> is the amount to recover; if blank, <strong>Pos</strong> is used. <strong>Bkt</strong> sets the bucket: 1 to 6 (also BKT-1 &hellip; BKT-6, 6+; 0 / BKT-X count as 1), WOFF = written off.</li>
                 <li><strong>Branch</strong> must match a branch name or code in Agency &amp; Branch. All other columns are stored with the case.</li>
                 <li>You will map the columns in the next step and see a full check <em>before</em> anything is saved.</li>
             </ul>

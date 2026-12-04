@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\CollectionCase;
 use App\Models\CollectionReceipt;
 use App\Models\Employee;
+use App\Support\SimpleXlsx;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
@@ -18,11 +19,11 @@ class CollectionReceiptController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware('permission:collections.view', only: ['index', 'daily', 'pending', 'approved']),
+            new Middleware('permission:collections.view', only: ['index', 'daily', 'pending', 'approved', 'sheet']),
             new Middleware('permission:collections.create', only: ['create', 'store']),
             new Middleware('permission:collections.edit', only: ['destroy']),
             new Middleware('permission:collections.verify', only: ['verify', 'reject', 'bulkVerify', 'approval']),
-            new Middleware('permission:collections.export', only: ['export', 'dailyExport']),
+            new Middleware('permission:collections.export', only: ['export', 'dailyExport', 'cashFormatExport']),
         ];
     }
 
@@ -35,7 +36,7 @@ class CollectionReceiptController extends Controller implements HasMiddleware
             ->when($request->filled('search'), function ($q) use ($request) {
                 $term = '%' . trim($request->search) . '%';
                 $q->where(fn ($w) => $w->where('receipt_no', 'like', $term)
-                    ->orWhereHas('case', fn ($c) => $c->where('case_no', 'like', $term)->orWhere('customer_name', 'like', $term)));
+                    ->orWhereHas('case', fn ($c) => $c->where('case_no', 'like', $term)->orWhere('loan_account_no', 'like', $term)->orWhere('customer_name', 'like', $term)));
             })
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status))
             ->when($request->filled('mode'), fn ($q) => $q->where('mode', $request->mode))
@@ -265,6 +266,35 @@ class CollectionReceiptController extends Controller implements HasMiddleware
         ]);
     }
 
+    /**
+     * Download of the Pending Approval / Approval sheets: every receipt the filters match (not just the page on screen),
+     * with the same columns as the Collection Approval screen. ?status = pending | verified | rejected | all.
+     */
+    public function sheet(Request $request)
+    {
+        $request->validate(['status' => ['nullable', 'in:pending,verified,rejected,all']]);
+        $status = $request->input('status', 'pending');
+        $request->query->remove('status');
+        $request->request->remove('status');
+
+        $query = $this->listQuery($request, $status === 'all' ? null : $status)->reorder()->orderBy('collection_receipts.id');
+        $headings = array_keys($this->approvalRow(new CollectionReceipt()));
+        $name = ['pending' => 'Pending_Approval_Sheet', 'verified' => 'Approval_Sheet', 'rejected' => 'Rejected_Sheet', 'all' => 'Collection_Sheet'][$status] . '_' . now()->format('Ymd_His');
+
+        $book = new \App\Support\SimpleXlsx($status === 'pending' ? 'pending-approval' : 'approval', $headings);
+        $query->chunkById(500, function ($chunk) use ($book) {
+            foreach ($chunk as $r) {
+                $book->addRow(array_values($this->approvalRow($r)));
+            }
+        }, 'collection_receipts.id', 'id');
+        $tmp = tempnam(sys_get_temp_dir(), 'sheet');
+        $book->save($tmp);
+
+        return response()->download($tmp, $name . '.xlsx', [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ])->deleteFileAfterSend(true);
+    }
+
     /** Approve or reject many pending receipts at once. */
     public function bulkVerify(Request $request)
     {
@@ -491,5 +521,67 @@ class CollectionReceiptController extends Controller implements HasMiddleware
             });
             fclose($out);
         }, 'daily_collection_' . now()->format('Ymd_His') . '.csv', ['Content-Type' => 'text/csv']);
+    }
+
+    // ------------------------------------------------------------------
+    // Cash Collection format (Transaction Report): same filters as the Daily Collection List
+    // ------------------------------------------------------------------
+    private const CASH_FORMAT_COLUMNS = [
+        'LOAN_YEAR', 'LOAN_MONTH', 'Loan No', 'Receipt No', 'Payee Type', 'Place Contacted', 'Instrument Type', 'Txn Date & Time',
+        'Bank Name', 'NPA STAGE', 'EMI Amount', 'CBC Amount', 'LPP Amount', 'Other Amount', 'Total Amount', 'Remarks', 'CASE_TYPE', 'APPROVED_BY',
+    ];
+
+    public function cashFormatExport(Request $request)
+    {
+        $xlsx = $request->input('format', 'xlsx') !== 'csv';
+        $query = $this->dailyQuery($request)->with('verifier')->orderBy('collected_on')->orderBy('id');
+        $approverCode = Employee::withTrashed()->whereNotNull('user_id')->pluck('employee_id', 'user_id');
+        $num = fn ($v) => ($v === null || $v === '') ? 0 : $v + 0;
+
+        $row = function (CollectionReceipt $r) use ($approverCode, $num) {
+            $c = $r->case;
+            $bkt = $c?->bucket;
+            $when = $r->collected_on ? $r->collected_on->format('d-m-Y') . ' ' . ($r->created_at?->format('H:i') ?? '00:00') : null;
+
+            return [
+                $r->collected_on?->year, $r->collected_on?->month, (string) ($c?->loan_account_no ?: $c?->case_no), $r->receipt_no,
+                CollectionReceipt::PAYEE_TYPES[$r->payee_type] ?? $r->payee_type,
+                CollectionReceipt::COLLECTION_MODES[$r->collection_mode] ?? $r->collection_mode,
+                CollectionReceipt::MODES[$r->mode] ?? $r->mode, $when, $r->bank_name,
+                is_numeric($bkt) ? 'BKT-' . (int) $bkt : $bkt,
+                $num($r->total_emi), $num($r->cbc_amount), $num($r->lpp_amount), $num($r->other_amount), $num($r->amount),
+                $r->remarks,
+                match ($r->receipt_type) { 'settlement' => 'SETTLEMENT', 'foreclosure' => 'FORECLOUSRE', default => 'REGULAR' },
+                $approverCode[$r->verified_by] ?? $r->verifier?->name,
+            ];
+        };
+
+        $name = 'Cash_Collection_' . now()->format('Ymd_His');
+        $feed = function (\Closure $push) use ($query, $row) {
+            $query->chunk(500, function ($rows) use ($push, $row) {
+                foreach ($rows as $r) {
+                    $push($row($r));
+                }
+            });
+        };
+
+        if ($xlsx) {
+            $book = new SimpleXlsx('Transaction_Report_1_', self::CASH_FORMAT_COLUMNS);
+            $feed(fn (array $r) => $book->addRow($r));
+            $tmp = tempnam(sys_get_temp_dir(), 'cc');
+            $book->save($tmp);
+
+            return response()->download($tmp, $name . '.xlsx', [
+                'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            ])->deleteFileAfterSend(true);
+        }
+
+        return response()->streamDownload(function () use ($feed) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, self::CASH_FORMAT_COLUMNS);
+            $feed(fn (array $r) => fputcsv($out, $r));
+            fclose($out);
+        }, $name . '.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 }

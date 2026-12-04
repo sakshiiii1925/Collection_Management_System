@@ -7,9 +7,12 @@
 <div class="container-fluid">
     @include('collections._tabs')
 
-    <div class="mb-4">
-        <h4 class="fw-bold mb-1">Pending for Approval</h4>
-        <p class="text-muted mb-0">Receipts waiting for verification. Approved receipts count towards the case balance.</p>
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+        <div>
+            <h4 class="fw-bold mb-1">Pending for Approval</h4>
+            <p class="text-muted mb-0">Receipts waiting for verification. Approved receipts count towards the case balance.</p>
+        </div>
+        <a href="{{ route('collections.sheet', array_merge(request()->query(), ['status' => 'pending'])) }}" class="btn btn-primary"><i class="bi bi-download me-1"></i> Download Pending Approval Sheet</a>
     </div>
 
     @include('partials.flash')

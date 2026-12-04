@@ -24,7 +24,12 @@ class AppServiceProvider extends ServiceProvider
         Paginator::useBootstrapFive();
 
         Gate::before(function ($user, $ability) {
-            return $user->hasRole('Super Admin') ? true : null;
+            if ($user->hasRole('Super Admin')) {
+                return true;
+            }
+
+            // The TCO role always has the Collection Approval tab (no database change needed)
+            return $ability === 'collections.verify' && $user->hasRole('TCO') ? true : null;
         });
     }
 }

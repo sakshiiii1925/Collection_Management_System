@@ -49,6 +49,17 @@
             ['Promises (PTP)', $stats['promisesOpen'], 'Cases marked promised', 'bi-hourglass-split', 'orange', null],
         ];
     @endphp
+    @if(isset($stats['totalCalls']))
+        @php
+            $callKpis = [
+                ['Calling', $stats['totalCalls'], 'Active cases to call this month', 'bi-telephone', 'blue', null],
+                ['Pending Calls', $stats['remainingCalls'], $stats['calledCases'] . ' called · ' . $stats['remainingCalls'] . ' still to call', 'bi-telephone-forward', 'orange', $can('followups.view') ? route('follow-ups.index') : null],
+            ];
+            // Tele caller dashboard: Allocation, Calling and Pending Calls; the TCO Manager keeps the full set
+            $allocKpi = ['Allocation', $stats['activeCases'], 'Cases allocated to you', 'bi-briefcase', 'teal', $can('allocations.view') ? route('allocations.download') : null];
+            $kpis = $type === 'tco' ? array_merge([$allocKpi], $callKpis) : array_merge($callKpis, $kpis);
+        @endphp
+    @endif
     @foreach($kpis as [$label, $value, $note, $icon, $color, $link])
         <div class="col-xl-4 col-md-6">
             <div class="content-card">

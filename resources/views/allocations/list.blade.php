@@ -38,7 +38,10 @@
                         @foreach($tcoList as $e)<option value="{{ $e->id }}" @selected((string) request('tco_employee_id') === (string) $e->id)>{{ $e->name_as_per_aadhaar }} ({{ $e->employee_id }})</option>@endforeach</select></div>
                 <div class="col-md-4"><label class="form-label small mb-0">Search</label>
                     <input type="text" name="search" value="{{ request('search') }}" class="form-control" placeholder="Loan no, customer"></div>
-                <div class="col-md-2 d-flex gap-2"><button class="btn btn-primary"><i class="bi bi-search"></i></button><a href="{{ route('allocations.list') }}" class="btn btn-light border">Reset</a></div>
+                <div class="col-md-2 d-flex gap-2">
+                    <button class="btn btn-primary"><i class="bi bi-search"></i></button>
+                    <a href="{{ route('allocations.list') }}" class="btn btn-light border">Reset</a>
+                </div>
             </form>
         </div>
     </div>
@@ -80,7 +83,25 @@
                 </tbody>
             </table>
         </div>
-        @if($cases->hasPages())<div class="card-footer bg-white">{{ $cases->links() }}</div>@endif
+        <div class="card-footer bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>@if($cases->hasPages()){{ $cases->links() }}@endif</div>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <span class="text-muted small">Download all {{ $cases->total() }} case(s) matching the filters:</span>
+                @php $dlq = fn ($dl) => route('allocations.list.download', array_merge(request()->except(['page', 'dl']), ['dl' => $dl])); @endphp
+                <div class="dropdown dropup">
+                    <button type="button" class="btn btn-success btn-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-download me-1"></i> Download</button>
+                    <ul class="dropdown-menu dropdown-menu-end">
+                        <li><h6 class="dropdown-header">As shown on this page</h6></li>
+                        <li><a class="dropdown-item" href="{{ $dlq('list_xlsx') }}">Excel (.xlsx)</a></li>
+                        <li><a class="dropdown-item" href="{{ $dlq('list_csv') }}">CSV</a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><h6 class="dropdown-header">Allocation file layout (34 columns)</h6></li>
+                        <li><a class="dropdown-item" href="{{ $dlq('file_xlsx') }}">Excel (.xlsx)</a></li>
+                        <li><a class="dropdown-item" href="{{ $dlq('file_csv') }}">CSV</a></li>
+                    </ul>
+                </div>
+            </div>
+        </div>
     </div>
 </div>
 @endsection

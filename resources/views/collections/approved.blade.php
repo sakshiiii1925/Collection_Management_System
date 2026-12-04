@@ -12,9 +12,12 @@
             <h4 class="fw-bold mb-1">Approved Collection List</h4>
             <p class="text-muted mb-0">Verified receipts for the chosen dates (by receipt date)</p>
         </div>
+        <div class="d-flex gap-2">
+        <a href="{{ route('collections.sheet', array_merge(request()->query(), ['status' => 'verified', 'from' => $from, 'to' => $to])) }}" class="btn btn-primary"><i class="bi bi-download me-1"></i> Download Approval Sheet</a>
         @can('collections.export')
             <a href="{{ route('collections.daily.export', array_merge(request()->query(), ['status' => 'verified', 'from' => $from, 'to' => $to])) }}" class="btn btn-light border"><i class="bi bi-download me-1"></i> Download CSV</a>
         @endcan
+        </div>
     </div>
 
     @include('partials.flash')

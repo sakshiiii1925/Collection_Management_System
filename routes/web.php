@@ -32,6 +32,10 @@ Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])
 // Protected Dashboard Routes
 Route::middleware('auth')->group(function () {
 
+    // Change Password (any logged-in user)
+    Route::get('/change-password', [\App\Http\Controllers\Auth\ChangePasswordController::class, 'edit'])->name('password.change');
+    Route::put('/change-password', [\App\Http\Controllers\Auth\ChangePasswordController::class, 'update'])->name('password.change.update');
+
     // Super Admin Dashboard
     Route::get('/', \App\Http\Controllers\ManagerDashboardController::class)
         ->middleware('role_or_super_admin:Super Admin')
@@ -131,6 +135,7 @@ Route::middleware('auth')->group(function () {
     // Allocation sub-tabs (static paths: keep above the {allocation} route)
     $tools = \App\Http\Controllers\AllocationToolsController::class;
     Route::get('/allocations/list', [$tools, 'list'])->name('allocations.list');
+    Route::get('/allocations/list/download', [$tools, 'listDownload'])->name('allocations.list.download');
     Route::get('/allocations/report', [$tools, 'report'])->name('allocations.report');
     Route::get('/allocations/report/download', [$tools, 'reportDownload'])->name('allocations.report.download');
     Route::get('/allocations/delete', [$tools, 'deleteIndex'])->name('allocations.delete');
@@ -145,6 +150,8 @@ Route::middleware('auth')->group(function () {
 
     // ---- Follow-ups ----
     Route::get('/follow-ups', [FollowUpController::class, 'index'])->name('follow-ups.index');
+    Route::get('/follow-ups/feedback', [FollowUpController::class, 'feedback'])->name('follow-ups.feedback');
+    Route::get('/follow-ups/feedback/download', [FollowUpController::class, 'feedbackDownload'])->name('follow-ups.feedback.download');
     // Follow-up data upload wizard (permission enforced inside the controller)
     $fuImport = \App\Http\Controllers\FollowUpImportController::class;
     Route::get('/follow-ups/import', [$fuImport, 'form'])->name('follow-ups.import');
@@ -165,10 +172,12 @@ Route::middleware('auth')->group(function () {
     Route::get('/collections/create', [CollectionReceiptController::class, 'create'])->name('collections.create');
     Route::get('/collections/approval', [CollectionReceiptController::class, 'approval'])->name('collections.approval');
     Route::get('/collections/pending', [CollectionReceiptController::class, 'pending'])->name('collections.pending');
+    Route::get('/collections/sheet', [CollectionReceiptController::class, 'sheet'])->name('collections.sheet');
     Route::get('/collections/approved', [CollectionReceiptController::class, 'approved'])->name('collections.approved');
     Route::post('/collections/bulk-verify', [CollectionReceiptController::class, 'bulkVerify'])->name('collections.bulk-verify');
     Route::get('/collections/daily', [CollectionReceiptController::class, 'daily'])->name('collections.daily');
     Route::get('/collections/daily/export', [CollectionReceiptController::class, 'dailyExport'])->name('collections.daily.export');
+    Route::get('/collections/daily/cash-format', [CollectionReceiptController::class, 'cashFormatExport'])->name('collections.daily.cash-format');
     // Loan collection data upload wizard (permissions are enforced inside the controller)
     $collImport = \App\Http\Controllers\CollectionImportController::class;
     Route::get('/collections/import', [$collImport, 'form'])->name('collections.import');

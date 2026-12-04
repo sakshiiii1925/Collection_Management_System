@@ -5,9 +5,13 @@
 
 @section('content')
 <div class="container-fluid">
-    <div class="mb-4">
-        <h4 class="fw-bold mb-1">Collection Approval</h4>
-        <p class="text-muted mb-0">Check every receipt with its full details, then approve or reject. Approved receipts count towards the case balance.</p>
+    @include('collections._tco-tabs')
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+        <div>
+            <h4 class="fw-bold mb-1">Collection Approval</h4>
+            <p class="text-muted mb-0">Check every receipt with its full details, then approve or reject. Approved receipts count towards the case balance.</p>
+        </div>
+        <a href="{{ route('collections.sheet', array_merge(request()->query(), ['status' => $statusFilter])) }}" class="btn btn-primary"><i class="bi bi-download me-1"></i> Download Sheet</a>
     </div>
 
     @include('partials.flash')
@@ -15,7 +19,20 @@
         <div class="alert alert-danger"><ul class="mb-0">@foreach($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul></div>
     @endif
 
-    @include('collections._list-filters', ['action' => 'collections.approval', 'showStatus' => true, 'statusFilter' => $statusFilter])
+    {{-- Only Search (receipt no, loan no, customer) and Download; the tab chooses Pending / Approved --}}
+    <div class="card border-0 shadow-sm mb-3">
+        <div class="card-body">
+            <form method="GET" action="{{ route('collections.approval') }}" class="row g-2 align-items-end">
+                <input type="hidden" name="status" value="{{ $statusFilter }}">
+                <div class="col-md-5"><label class="form-label small mb-1">Search</label>
+                    <input type="text" name="search" value="{{ request('search') }}" class="form-control" placeholder="Receipt no, loan no or customer"></div>
+                <div class="col-md-4 d-flex gap-2">
+                    <button class="btn btn-primary"><i class="bi bi-search me-1"></i> Search</button>
+                    <a href="{{ route('collections.approval', ['status' => $statusFilter]) }}" class="btn btn-light border">Reset</a>
+                </div>
+            </form>
+        </div>
+    </div>
 
     <div class="row g-3 mb-3">
         <div class="col-md-3"><div class="content-card"><p class="text-muted mb-1">Receipts</p><h4 class="fw-bold mb-0">{{ number_format($count) }}</h4></div></div>

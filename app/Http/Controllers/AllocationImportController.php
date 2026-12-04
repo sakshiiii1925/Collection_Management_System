@@ -584,7 +584,7 @@ class AllocationImportController extends Controller implements HasMiddleware
         return null;
     }
 
-    /** "1", "BKT-3", "7+", "BKT-X" (current), "WOFF" (write off) => '0'..'7' / 'WOFF'; null if unreadable. */
+    /** "1", "BKT-3", "6+", "BKT-X" (current => 1), "WOFF" (write off) => '1'..'6' / 'WOFF'; null if unreadable. */
     private function parseBucket($v): ?string
     {
         $v = strtoupper(trim((string) $v));
@@ -595,10 +595,10 @@ class AllocationImportController extends Controller implements HasMiddleware
             return CollectionCase::WRITE_OFF;
         }
         if (preg_match('/^(?:BKT-?)?X$/', $v)) {
-            return '0';
+            return '1';
         }
         if (preg_match('/^(?:BKT-?)?(\d+)(?:\.0+)?\+?$/', $v, $m)) {
-            return (string) min((int) $m[1], 7);
+            return (string) max(1, min((int) $m[1], 6));
         }
 
         return null;
@@ -607,7 +607,7 @@ class AllocationImportController extends Controller implements HasMiddleware
     private function dpdForBucket(?float $bkt): int
     {
         return match (true) {
-            $bkt === null || $bkt <= 0 => 0, default => (int) (($bkt - 1) * 30 + 1), // 1=>1, 2=>31 ... 7=>181
+            $bkt === null || $bkt <= 0 => 0, default => (int) (($bkt - 1) * 30 + 1), // 1=>1, 2=>31 ... 6=>151
         };
     }
 

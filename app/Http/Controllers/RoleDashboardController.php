@@ -67,10 +67,22 @@ class RoleDashboardController extends Controller
             'recovered' => ($monthCollected + $outstanding) > 0 ? round($monthCollected / ($monthCollected + $outstanding) * 100, 1) : 0,
             'pendingReceipts' => (clone $receipts)->where('status', 'pending')->count(),
             'pendingReceiptAmount' => (float) (clone $receipts)->where('status', 'pending')->sum('amount'),
+            'approvedReceipts' => (clone $receipts)->verified()->whereDate('collected_on', '>=', $monthStart)->count(),
             'followToday' => (clone $followUps)->dueToday()->count(),
             'followOverdue' => (clone $followUps)->overdue()->count(),
             'promisesOpen' => (clone $cases)->where('status', 'promised')->count(),
         ];
+
+        // Tele-calling progress (TCO / TCO Manager): every active allocated case needs a call each month.
+        if (in_array($type, ['tco', 'tco-manager'], true)) {
+            $calledCases = FollowUp::where('status', 'completed')->where('mode', 'call')
+                ->whereDate('due_date', '>=', $monthStart)
+                ->whereIn('case_id', (clone $active)->select('collection_cases.id'))
+                ->distinct()->count('case_id');
+            $stats['totalCalls'] = $activeCount;
+            $stats['calledCases'] = $calledCases;
+            $stats['remainingCalls'] = max(0, $activeCount - $calledCases);
+        }
 
         $byBucket = (clone $active)->selectRaw('bucket, COUNT(*) as total, SUM(outstanding_amount) as amount')
             ->groupBy('bucket')->get()->keyBy('bucket');

@@ -6,6 +6,8 @@ use App\Models\CaseAllocation;
 use App\Models\CollectionCase;
 use App\Models\Employee;
 use App\Models\EmployeeOfficeDetail;
+use App\Support\SimpleXlsx;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
@@ -21,7 +23,7 @@ class AllocationToolsController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware('permission:allocations.view', only: ['list', 'report', 'reportDownload', 'monthly', 'monthlyDownload', 'download', 'downloadFile']),
+            new Middleware('permission:allocations.view', only: ['list', 'listDownload', 'report', 'reportDownload', 'monthly', 'monthlyDownload', 'download', 'downloadFile']),
             new Middleware('permission:allocations.assign', only: ['deleteIndex', 'deleteRemove', 'tcoReallocation', 'tcoReallocate']),
         ];
     }
@@ -41,14 +43,14 @@ class AllocationToolsController extends Controller implements HasMiddleware
     // ------------------------------------------------------------------
     // 1. Allocation List  (filters: finance, product, bucket, product manager)
     // ------------------------------------------------------------------
-    public function list(Request $request)
+    /** Filters of the Allocation List (shared by the page and its download). */
+    private function listQuery(Request $request)
     {
         $mapping = in_array($request->input('mapping'), ['unallocated', 'no_fos', 'no_tco', 'all'], true) ? $request->input('mapping') : 'allocated';
 
-        $cases = CollectionCase::query()
+        return CollectionCase::query()
             ->visibleTo($request->user())
             ->active()
-            ->with(['currentFos.employee.officeDetails', 'currentTco.employee', 'productManager'])
             ->when($mapping === 'unallocated', fn ($q) => $q->unallocated())                     // no FOS and no TCO
             ->when($mapping === 'no_fos', fn ($q) => $q->whereDoesntHave('currentFos'))          // no FOS (may have TCO)
             ->when($mapping === 'no_tco', fn ($q) => $q->whereDoesntHave('currentTco'))          // no TCO (may have FOS)
@@ -66,7 +68,13 @@ class AllocationToolsController extends Controller implements HasMiddleware
                 $q->where(fn ($w) => $w->where('loan_account_no', 'like', $term)
                     ->orWhere('case_no', 'like', $term)
                     ->orWhere('customer_name', 'like', $term));
-            })
+            });
+    }
+
+    public function list(Request $request)
+    {
+        $cases = $this->listQuery($request)
+            ->with(['currentFos.employee.officeDetails', 'currentTco.employee', 'productManager'])
             ->orderBy('case_no')
             ->paginate(25)
             ->withQueryString();
@@ -91,12 +99,20 @@ class AllocationToolsController extends Controller implements HasMiddleware
             'year' => (int) $request->input('year', now()->year),
             'month' => $request->input('month', now()->month),
             'count' => $this->periodQuery($request)->count(),
+            'loans' => $this->periodQuery($request)->reorder()->distinct()->count('case_allocations.case_id'),
         ]);
     }
 
-    public function reportDownload(Request $request): StreamedResponse
+    public function reportDownload(Request $request)
     {
-        $request->validate(['year' => ['required', 'integer', 'min:2000', 'max:2100'], 'month' => ['nullable', 'integer', 'between:1,12']]);
+        $request->validate([
+            'year' => ['required', 'integer', 'min:2000', 'max:2100'], 'month' => ['nullable', 'integer', 'between:1,12'],
+            'layout' => ['nullable', 'in:ir,history'], 'format' => ['nullable', 'in:xlsx,csv'],
+        ]);
+
+        if ($request->input('layout', 'ir') === 'ir') {
+            return $this->irDownload($request);
+        }
 
         $query = $this->periodQuery($request)->with(['case.branch', 'case.productManager', 'employee.officeDetails', 'allocator']);
 
@@ -111,6 +127,199 @@ class AllocationToolsController extends Controller implements HasMiddleware
             $a->released_at ? 'Released' : 'Active', $a->released_at?->format('Y-m-d H:i'),
             $a->allocator?->name, $a->remarks,
         ]);
+    }
+
+    // ------------------------------------------------------------------
+    // Allocation Report (IR): one row per loan allocated in the period, in the allocation-file layout
+    // ------------------------------------------------------------------
+    private const IR_COLUMNS = [
+        'Loan No', 'Customer Name', 'Emi Amount', 'Total Due Emi', 'Cbc', 'Lpp', 'Total Due Amount', 'Pos', 'Finance',
+        'Product', 'Bkt', 'Branch', 'Allocation', 'Case Status', 'Fos Name', 'Agency Name', 'Agency Id', 'Agency Branch',
+        'TL Name', 'Product Manager', 'Manager Name', 'Tele Caller', 'Office Address', 'Disbursal Date', 'Foreclosure Amount',
+        'No Of Bounces', 'Dpd', 'Current Dpd', 'Tenure', 'Chq No', 'Mad Amt', 'Lbkt Amt', 'Rollback Amt', 'Case Type',
+    ];
+
+    private function irDownload(Request $request, bool $fosOnly = false)
+    {
+        $xlsx = $request->input('format', 'xlsx') === 'xlsx';
+        $name = ($fosOnly ? 'Monthly_Allocation_' : 'Allocation_Report_IR_') . $this->periodLabel($request);
+
+        // Monthly Allocation is the same file, limited to FOS allocations (optionally one FOS)
+        $periodQuery = fn () => $this->periodQuery($request)
+            ->when($fosOnly, fn ($q) => $q->where('case_allocations.role_type', 'FOS'))
+            ->when($fosOnly && $request->filled('fos_employee_id'), fn ($q) => $q->where('case_allocations.employee_id', $request->fos_employee_id));
+
+        $caseIds = $periodQuery()->reorder()->select('case_allocations.case_id')->distinct();
+        $cases = CollectionCase::withTrashed()->whereIn('id', $caseIds)
+            ->with(['branch', 'agency', 'teamLeader', 'productManager', 'currentFos.employee.officeDetails', 'currentTco.employee']);
+
+        $format = $this->allocationFileRow();
+
+        $rowsFor = function ($chunk) use ($periodQuery, $format) {
+            // the FOS / TCO each loan was allocated to in this period (latest one), else the current one
+            $last = [];
+            $employees = collect();
+            $allocs = $periodQuery()->reorder()->whereIn('case_allocations.case_id', $chunk->pluck('id'))
+                ->orderBy('case_allocations.allocated_at')->orderBy('case_allocations.id')->get(['case_allocations.case_id', 'case_allocations.role_type', 'case_allocations.employee_id']);
+            foreach ($allocs as $a) {
+                $last[$a->case_id][$a->role_type] = $a->employee_id;
+            }
+            if ($allocs->isNotEmpty()) {
+                $employees = Employee::withTrashed()->with('officeDetails')->whereIn('id', $allocs->pluck('employee_id')->unique())->get()->keyBy('id');
+            }
+
+            $rows = [];
+            foreach ($chunk as $c) {
+                $fos = $employees[$last[$c->id]['FOS'] ?? 0] ?? $c->currentFos?->employee;
+                $tco = $employees[$last[$c->id]['TCO'] ?? 0] ?? $c->currentTco?->employee;
+                $rows[] = $format($c, $fos, $tco);
+            }
+
+            return $rows;
+        };
+
+        return $this->deliver($name, $fosOnly ? 'monthly-allocation' : 'allocation-report-ir', self::IR_COLUMNS, function (\Closure $push) use ($cases, $rowsFor) {
+            $cases->chunkById(500, function ($chunk) use ($push, $rowsFor) {
+                foreach ($rowsFor($chunk) as $row) {
+                    $push($row);
+                }
+            });
+        }, $xlsx);
+    }
+
+    /** One row of the allocation file layout (the 34 columns of IR_COLUMNS) for a loan, given its FOS and TCO. */
+    private function allocationFileRow(): \Closure
+    {
+        // "1057  NAME": employee code, two spaces, name; a plain name from the FOS mapping is given its code when it matches one employee
+        $codeByName = [];
+        foreach (Employee::withTrashed()->get(['employee_id', 'name_as_per_aadhaar']) as $e) {
+            $k = strtoupper(trim($e->name_as_per_aadhaar));
+            $codeByName[$k] = array_key_exists($k, $codeByName) ? false : $e->employee_id; // false = ambiguous
+        }
+        $coded = fn (?Employee $e) => $e ? trim(($e->employee_id ? $e->employee_id . '  ' : '') . $e->name_as_per_aadhaar) : null;
+        $codedName = function (?string $n) use ($codeByName) {
+            $n = trim((string) $n);
+            if ($n === '' || preg_match('/^\d+\s/', $n)) {
+                return $n === '' ? null : $n;
+            }
+            $code = $codeByName[strtoupper($n)] ?? null;
+
+            return $code ? $code . '  ' . $n : $n;
+        };
+        $num = fn ($v) => ($v === null || $v === '') ? null : (is_numeric($v) ? $v + 0 : $v);
+        $date = function ($v) {
+            $v = trim((string) $v);
+            if ($v === '') {
+                return null;
+            }
+            if (is_numeric($v) && (float) $v > 20000 && (float) $v < 80000) { // Excel serial date saved by the upload
+                return Carbon::create(1899, 12, 30)->addDays((int) $v);
+            }
+            foreach (['d-m-Y', 'd/m/Y', 'Y-m-d', 'd-M-Y', 'd-m-y'] as $f) {
+                try {
+                    $d = Carbon::createFromFormat($f, $v);
+                    if ($d && $d->format($f) === $v) {
+                        return $d->startOfDay();
+                    }
+                } catch (\Throwable) {
+                }
+            }
+
+            return $v;
+        };
+        $bucket = fn ($b) => match (true) {
+            $b === null || $b === '' => null,
+            $b === CollectionCase::WRITE_OFF => 'WOFF',
+            (string) $b === '0' => 'BKT-X',
+            is_numeric($b) => 'BKT-' . (int) $b,
+            default => (string) $b,
+        };
+
+        return function (CollectionCase $c, ?Employee $fos, ?Employee $tco) use ($coded, $codedName, $num, $date, $bucket) {
+            $office = $fos?->officeDetails;
+
+            return [
+                (string) ($c->loan_account_no ?: $c->case_no), $c->customer_name, $num($c->emi_amount), $num($c->extra('total_due_emi')),
+                $num($c->extra('cbc')), $num($c->extra('lpp')), $num($c->outstanding_amount), $num($c->pos_amount), $c->finance_name,
+                $c->product, $bucket($c->bucket), $c->branch?->name, $c->extra('allocation') ?: 'ALLOCATED',
+                $c->source_case_status ?: (CollectionCase::STATUSES[$c->status] ?? $c->status),
+                $coded($fos), $c->agency?->name, $c->agency?->code, $c->extra('agency_branch'),
+                $coded($c->teamLeader) ?: $codedName($office?->team_leader_name),
+                $coded($c->productManager) ?: $codedName($office?->product_manager_name),
+                $codedName($office?->manager_name), $coded($tco),
+                $c->extra('office_address'), $date($c->extra('disbursal_date')), $num($c->extra('foreclosure_amount')),
+                $num($c->extra('no_of_bounces')), $num($c->dpd ?: null), $num($c->dpd ?: null), $num($c->extra('tenure')), $c->extra('chq_no'),
+                $num($c->mad_amount), $num($c->extra('lbkt_amt')), $num($c->extra('rollback_amt')), $c->extra('case_type'),
+            ];
+        };
+    }
+
+    /** Send rows as an Excel (.xlsx) or CSV download. $feed receives a callable that takes one row. */
+    private function deliver(string $name, string $sheet, array $headings, \Closure $feed, bool $xlsx)
+    {
+        if ($xlsx) {
+            $book = new SimpleXlsx($sheet, $headings);
+            $feed(fn (array $row) => $book->addRow($row));
+            $tmp = tempnam(sys_get_temp_dir(), 'dl');
+            $book->save($tmp);
+
+            return response()->download($tmp, $name . '.xlsx', [
+                'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            ])->deleteFileAfterSend(true);
+        }
+
+        return response()->streamDownload(function () use ($headings, $feed) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, $headings);
+            $feed(fn (array $row) => fputcsv($out, array_map(fn ($v) => $v instanceof \DateTimeInterface ? $v->format('d-m-Y') : $v, $row)));
+            fclose($out);
+        }, $name . '.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    // ------------------------------------------------------------------
+    // Allocation List download (everything the filters match, not just the page on screen)
+    // ------------------------------------------------------------------
+    private const LIST_COLUMNS = [
+        'Loan No', 'Customer Name', 'Case Status', 'Alid', 'FOS Name', 'Product', 'Bkt', 'Customer Resident Address', 'Emi Amount',
+        'Total Due Emi', 'Cbc', 'Lpp', 'Total Due Amount', 'Pos', 'Finance', 'Product Manager', 'TCO Name',
+    ];
+
+    public function listDownload(Request $request)
+    {
+        $choice = in_array($request->input('dl'), ['list_xlsx', 'list_csv', 'file_xlsx', 'file_csv'], true) ? $request->input('dl') : 'list_xlsx';
+        [$layout, $type] = explode('_', $choice);
+        $xlsx = $type === 'xlsx';
+
+        $query = $this->listQuery($request)
+            ->with(['currentFos.employee.officeDetails', 'currentTco.employee', 'productManager', 'teamLeader', 'branch', 'agency'])
+            ->orderBy('case_no')->orderBy('id');
+
+        if ($layout === 'file') {
+            $format = $this->allocationFileRow();
+            $row = fn (CollectionCase $c) => $format($c, $c->currentFos?->employee, $c->currentTco?->employee);
+            $headings = self::IR_COLUMNS;
+        } else {
+            $num = fn ($v) => ($v === null || $v === '') ? null : (is_numeric($v) ? $v + 0 : $v);
+            $headings = self::LIST_COLUMNS;
+            $row = fn (CollectionCase $c) => [
+                (string) ($c->loan_account_no ?: $c->case_no), $c->customer_name,
+                $c->source_case_status ?: (CollectionCase::STATUSES[$c->status] ?? $c->status),
+                $c->extra('alid') ?: $c->currentFos?->id, $c->currentFos?->employee?->name_as_per_aadhaar, $c->product, $c->bucket, $c->address,
+                $num($c->emi_amount), $num($c->extra('total_due_emi')), $num($c->extra('cbc')), $num($c->extra('lpp')),
+                $num($c->outstanding_amount), $num($c->pos_amount), $c->finance_name,
+                $c->currentFos?->employee?->officeDetails?->product_manager_name ?: $c->productManager?->name_as_per_aadhaar,
+                $c->currentTco?->employee?->name_as_per_aadhaar,
+            ];
+        }
+
+        return $this->deliver('Allocation_List_' . now()->format('Ymd_His'), 'allocation-list', $headings, function (\Closure $push) use ($query, $row) {
+            $query->chunk(500, function ($chunk) use ($push, $row) {
+                foreach ($chunk as $c) {
+                    $push($row($c));
+                }
+            });
+        }, $xlsx);
     }
 
     // ------------------------------------------------------------------
@@ -273,26 +482,17 @@ class AllocationToolsController extends Controller implements HasMiddleware
         ]);
     }
 
-    public function monthlyDownload(Request $request): StreamedResponse
+    /** Same layout as the Allocation Report (IR): one row per loan allocated to FOS in the month. */
+    public function monthlyDownload(Request $request)
     {
         $request->validate([
             'year' => ['required', 'integer', 'min:2000', 'max:2100'],
             'month' => ['required', 'integer', 'between:1,12'],
             'fos_employee_id' => ['nullable', 'exists:employees,id'],
+            'format' => ['nullable', 'in:xlsx,csv'],
         ]);
 
-        $query = $this->periodQuery($request)->where('case_allocations.role_type', 'FOS')
-            ->when($request->filled('fos_employee_id'), fn ($q) => $q->where('case_allocations.employee_id', $request->fos_employee_id))
-            ->with(['case.branch', 'employee']);
-
-        return $this->csv('monthly_allocation_' . $this->periodLabel($request) . '.csv', [
-            'Year', 'Month', 'FOS ID', 'FOS Name', 'Finance', 'Product', 'Bucket', 'Loan No', 'Customer', 'DPD', 'Total Due Amount', 'Allocated On', 'Status',
-        ], $query, fn (CaseAllocation $a) => [
-            $a->allocated_at?->year, $a->allocated_at?->format('F'), $a->employee?->employee_id, $a->employee?->name_as_per_aadhaar,
-            $a->case?->finance_name, $a->case?->product, $a->case?->bucket, $a->case?->loan_account_no ?: $a->case?->case_no,
-            $a->case?->customer_name, $a->case?->dpd, $a->case?->outstanding_amount,
-            $a->allocated_at?->format('Y-m-d H:i'), $a->released_at ? 'Released' : 'Active',
-        ]);
+        return $this->irDownload($request, true);
     }
 
     // ------------------------------------------------------------------
@@ -301,18 +501,28 @@ class AllocationToolsController extends Controller implements HasMiddleware
     /** Product values that make up the CC (credit card) report; everything else is the Primary report. */
     private const CC_PRODUCTS = ['CC', 'WOFF-CC'];
 
+    /** Tele callers get a simpler download page (Finance / Product / Bkt) covering all their products. */
+    private function isTcoOnly(Request $request): bool
+    {
+        $u = $request->user();
+
+        return $u->hasRole('TCO') && ! $u->hasAnyRole(['Super Admin', 'Manager', 'HR Executive', 'TCO Manager']);
+    }
+
     private function downloadQuery(Request $request)
     {
-        $cc = $request->input('report_type', 'primary') === 'cc';
+        $tco = $this->isTcoOnly($request);
+        $cc = ! $tco && $request->input('report_type', 'primary') === 'cc';
 
         return CollectionCase::query()
             ->visibleTo($request->user())
             ->active()
             ->whereHas('currentAllocations')
             ->when($cc, fn ($q) => $q->whereIn('product', self::CC_PRODUCTS))
-            ->when(! $cc, fn ($q) => $q->where(fn ($w) => $w->whereNull('product')->orWhereNotIn('product', self::CC_PRODUCTS)))
+            ->when(! $cc && ! $tco, fn ($q) => $q->where(fn ($w) => $w->whereNull('product')->orWhereNotIn('product', self::CC_PRODUCTS)))
             ->when($request->filled('finance_name'), fn ($q) => $q->where('finance_name', $request->finance_name))
             ->when($request->filled('bucket'), fn ($q) => $q->where('bucket', $request->bucket))
+            ->when($request->filled('product'), fn ($q) => $q->where('product', $request->product))
             ->when($request->filled('product_manager'), fn ($q) => $q->where(fn ($w) => $w
                 ->whereHas('currentFos.employee.officeDetails', fn ($o) => $o->where('product_manager_name', $request->product_manager))
                 ->orWhereHas('productManager', fn ($o) => $o->where('name_as_per_aadhaar', $request->product_manager))))
@@ -323,6 +533,8 @@ class AllocationToolsController extends Controller implements HasMiddleware
     {
         return view('allocations.download', [
             'finances' => EmployeeOfficeDetail::FINANCES,
+            'products' => EmployeeOfficeDetail::PRODUCTS,
+            'tcoOnly' => $this->isTcoOnly($request),
             'productManagers' => EmployeeOfficeDetail::productManagerNames(),
             'count' => $this->downloadQuery($request)->count(),
         ]);
@@ -330,11 +542,11 @@ class AllocationToolsController extends Controller implements HasMiddleware
 
     public function downloadFile(Request $request): StreamedResponse
     {
-        $request->validate(['report_type' => ['required', 'in:primary,cc']]);
+        $request->validate(['report_type' => [$this->isTcoOnly($request) ? 'nullable' : 'required', 'in:primary,cc']]);
 
         $query = $this->downloadQuery($request)->with(['currentFos.employee.officeDetails', 'currentTco.employee', 'productManager']);
 
-        return $this->csv($request->report_type . '_report_' . now()->format('Ymd_His') . '.csv', [
+        return $this->csv(($this->isTcoOnly($request) ? 'tco_allocation' : $request->report_type . '_report') . '_' . now()->format('Ymd_His') . '.csv', [
             'Loan No', 'Customer Name', 'Case Status', 'Alid', 'FOS Name', 'Product', 'Bkt', 'Customer Resident Address', 'Emi Amount',
             'Total Due Emi', 'Cbc', 'Lpp', 'Total Due Amount', 'Pos', 'Finance', 'Product Manager', 'TCO Name',
         ], $query, fn (CollectionCase $c) => [

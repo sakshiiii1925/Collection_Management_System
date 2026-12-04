@@ -34,6 +34,26 @@
                     <i class="bi bi-grid-1x2"></i>
                     <span>Dashboard</span>
                 </a>
+                @php $tcoOnly = auth()->user()->hasRole('TCO') && ! auth()->user()->hasAnyRole(['Super Admin', 'Manager', 'HR Executive', 'TCO Manager']); @endphp
+                @if($tcoOnly)
+                    {{-- TCO (tele caller): only these tabs --}}
+                    @can('followups.view')
+                    <a href="{{ route('follow-ups.index') }}" class="menu-item {{ request()->routeIs('follow-ups.index') ? 'active' : '' }}">
+                        <i class="bi bi-telephone-outbound"></i><span>Follow Up List</span></a>
+                    <a href="{{ route('follow-ups.feedback') }}" class="menu-item {{ request()->routeIs('follow-ups.feedback*') ? 'active' : '' }}">
+                        <i class="bi bi-chat-square-text"></i><span>Feedback Download</span></a>
+                    @endcan
+                    @can('allocations.view')
+                    <a href="{{ route('allocations.download') }}" class="menu-item {{ request()->routeIs('allocations.download*') ? 'active' : '' }}">
+                        <i class="bi bi-download"></i><span>TCO Allocation Download</span></a>
+                    @endcan
+                    @can('collections.verify')
+                    <a href="{{ route('collections.approval') }}" class="menu-item {{ request()->routeIs('collections.approval') ? 'active' : '' }}">
+                        <i class="bi bi-patch-check"></i><span>Collection Approval</span></a>
+                    @endcan
+                    <a href="{{ route('password.change') }}" class="menu-item {{ request()->routeIs('password.change*') ? 'active' : '' }}">
+                        <i class="bi bi-key"></i><span>Change Password</span></a>
+                @else
                 {{-- Per-role dashboards are listed for HR Executive only; the Super Admin just uses the main Dashboard. --}}
                 @if(auth()->user()->hasRole('HR Executive') && ! auth()->user()->hasRole('Super Admin'))
                 <div class="menu-sub">
@@ -108,6 +128,7 @@
                 @if(request()->routeIs('follow-ups.*'))
                 <div class="menu-sub">
                     <a href="{{ route('follow-ups.index') }}" class="{{ request()->routeIs('follow-ups.index') ? 'active' : '' }}">Follow-ups</a>
+                    <a href="{{ route('follow-ups.feedback') }}" class="{{ request()->routeIs('follow-ups.feedback*') ? 'active' : '' }}">Follow-up Feedback Download</a>
                     @can('followups.import')
                     <a href="{{ route('follow-ups.import') }}" class="{{ request()->routeIs('follow-ups.import*') ? 'active' : '' }}">Follow-up Data Upload</a>
                     @endcan
@@ -191,6 +212,12 @@
                     <span>Settings</span>
                 </a>
                 @endif
+
+                <a href="{{ route('password.change') }}" class="menu-item {{ request()->routeIs('password.change*') ? 'active' : '' }}">
+                    <i class="bi bi-key"></i>
+                    <span>Change Password</span>
+                </a>
+                @endif {{-- /tcoOnly --}}
             </nav>
 
             <div class="sidebar-footer">

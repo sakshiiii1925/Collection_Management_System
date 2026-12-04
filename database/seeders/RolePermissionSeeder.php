@@ -149,6 +149,7 @@ class RolePermissionSeeder extends Seeder
                 'collections.view',
                 'collections.create',
                 'collections.edit',
+                'collections.verify',
                 'tco.view',
                 'tco.update',
             ],

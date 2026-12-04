@@ -5,9 +5,12 @@ namespace App\Http\Controllers;
 use App\Models\CollectionCase;
 use App\Models\Employee;
 use App\Models\FollowUp;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
+use Illuminate\Support\Collection;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Illuminate\Validation\Rule;
 
 class FollowUpController extends Controller implements HasMiddleware
@@ -15,7 +18,7 @@ class FollowUpController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware('permission:followups.view', only: ['index']),
+            new Middleware('permission:followups.view', only: ['index', 'feedback', 'feedbackDownload']),
             new Middleware('permission:followups.create', only: ['store']),
             new Middleware('permission:followups.edit', only: ['complete', 'cancel']),
         ];
@@ -127,5 +130,170 @@ class FollowUpController extends Controller implements HasMiddleware
         $followUp->update(['status' => 'cancelled']);
 
         return back()->with('success', 'Follow-up cancelled.');
+    }
+
+    // ------------------------------------------------------------------
+    // Follow-up feedback download
+    // ------------------------------------------------------------------
+    /** Action code shown for each outcome. */
+    private const ACTION_CODES = [
+        'promise_to_pay' => 'PTP', 'paid' => 'PAID', 'callback' => 'CB', 'no_answer' => 'NC',
+        'wrong_number' => 'WN', 'refused' => 'RTP', 'other' => 'OTH',
+    ];
+
+    private function feedbackQuery(Request $request)
+    {
+        // The page only filters by Loan No: with no dates / status given, every feedback of the loan(s) is included
+        $from = $request->input('from');
+        $to = $request->input('to', $from);
+        $status = in_array($request->input('status'), ['completed', 'pending', 'all'], true) ? $request->input('status') : 'all';
+        // the day a contact happened: completion day, or the scheduled day for one not done yet
+        $day = 'COALESCE(DATE(completed_at), due_date)';
+
+        return FollowUp::query()
+            ->whereIn('case_id', CollectionCase::visibleTo($request->user())->select('id'))
+            ->when($status !== 'all', fn ($q) => $q->where('status', $status))
+            ->when($from, fn ($q) => $q->whereRaw("{$day} BETWEEN ? AND ?", [$from, $to ?: $from]))
+            ->when($request->filled('employee_id'), fn ($q) => $q->where('employee_id', $request->employee_id))
+            ->when($request->filled('action_code'), fn ($q) => $q->where('outcome', array_search($request->action_code, self::ACTION_CODES, true) ?: '-'))
+            ->when($request->filled('finance_name'), fn ($q) => $q->whereHas('case', fn ($c) => $c->where('finance_name', $request->finance_name)))
+            ->when($request->filled('product'), fn ($q) => $q->whereHas('case', fn ($c) => $c->where('product', $request->product)))
+            ->when($request->filled('loan_no'), fn ($q) => $q->whereHas('case', fn ($c) => $c->where('loan_account_no', trim($request->loan_no))))
+            ->with(['case.agency', 'case.currentFos.employee', 'employee'])
+            ->orderByRaw("{$day}")->orderBy('id');
+    }
+
+    /** Day a follow-up counts for: completion day when done, otherwise its scheduled day. */
+    private function feedbackDay(FollowUp $f): string
+    {
+        return ($f->completed_at ?? $f->due_date)->toDateString();
+    }
+
+    /** Turn follow-ups into download rows (column heading => value). Srno and next follow-up date are worked out per loan. */
+    private function feedbackRows(Collection $followUps): array
+    {
+        // every follow-up of these loans, in the order they happened
+        $siblings = FollowUp::whereIn('case_id', $followUps->pluck('case_id')->unique())
+            ->get(['id', 'case_id', 'status', 'due_date', 'completed_at'])
+            ->groupBy('case_id')
+            ->map(fn ($g) => $g->sortBy(fn ($x) => [$this->feedbackDay($x), $x->id])->values());
+
+        $rows = [];
+        foreach ($followUps as $f) {
+            $c = $f->case;
+            $list = $siblings[$f->case_id] ?? collect();
+            $pos = $list->search(fn ($x) => $x->id === $f->id);
+            $done = $list->filter(fn ($x) => $x->status === 'completed')->values();
+            $srno = $f->status === 'completed' ? ($done->search(fn ($x) => $x->id === $f->id) + 1) : null;
+            $nextDay = $pos === false ? null : ($list[$pos + 1] ?? null)?->due_date?->toDateString();
+            // a follow-up not done yet shows the day it is scheduled for
+            $nextDay = $f->status === 'pending' ? $f->due_date->toDateString() : ($f->promise_date?->toDateString() ?? $nextDay);
+
+            // contact person / number are saved by the Follow-up Data Upload as "note (Contact: X, No. Y)"
+            $note = (string) $f->remarks;
+            $person = $phone = null;
+            if (preg_match('/^(.*?)\s*\((?:Contact: ([^,)]*?))?(?:,\s*)?(?:No\. ([^)]*))?\)$/s', $note, $m) && trim(($m[2] ?? '') . ($m[3] ?? '')) !== '') {
+                $note = $m[1];
+                $person = trim($m[2] ?? '') ?: null;
+                $phone = trim($m[3] ?? '') ?: null;
+            }
+            $date = fn (?string $v) => $v ? Carbon::parse($v)->format('d-m-Y') : null;
+            $emp = $f->employee ?? $c?->currentFos?->employee;
+
+            $rows[] = [
+                'Loan No' => $c?->loan_account_no ?: $c?->case_no,
+                'Srno' => $srno,
+                'Customer Name' => $c?->customer_name,
+                'Visit Date' => $f->status === 'completed' ? $date($this->feedbackDay($f)) : null,
+                'Person Contacted' => $person,
+                'Contact Place' => null, // not recorded anywhere yet
+                'Action Code' => self::ACTION_CODES[$f->outcome] ?? null,
+                'Remark' => trim($note) ?: null,
+                'Followup Date' => $date($nextDay),
+                'Action Amount' => $f->promise_amount,
+                'Contact Mode' => FollowUp::MODES[$f->mode] ?? $f->mode,
+                'Contact No' => $phone,
+                'Agency Id' => $c?->agency?->code ?: $c?->agency_id,
+                'Total EMI' => $c?->emi_amount,
+                'TCO/FOS Name' => $emp?->name_as_per_aadhaar,
+                'Finance' => $c?->finance_name,
+                'Product' => $c?->product,
+            ];
+        }
+
+        return $rows;
+    }
+
+    private const FEEDBACK_HEADINGS = [
+        'Loan No', 'Srno', 'Customer Name', 'Visit Date', 'Person Contacted', 'Contact Place', 'Action Code', 'Remark',
+        'Followup Date', 'Action Amount', 'Contact Mode', 'Contact No', 'Agency Id', 'Total EMI', 'TCO/FOS Name', 'Finance', 'Product',
+    ];
+
+    /** Columns of the Feedback Download file, exactly as in the Feedback_Download.xlsx format (note the two spaces in "Total  EMI"). */
+    private const FEEDBACK_FILE_COLUMNS = [
+        'Loan No' => 'Loan No', 'Srno' => 'Srno', 'Customer Name' => 'Customer Name', 'Visit Date' => 'Visit Date',
+        'Person Contacted' => 'Person Contacted', 'Contact Place' => 'Contact Place', 'Action Code' => 'Action Code', 'Remark' => 'Remark',
+        'Followup Date' => 'Followup Date', 'Action Amount' => 'Action Amount', 'Contact Mode' => 'Contact Mode', 'Contact No' => 'Contact No',
+        'Agency Id' => 'Agency Id', 'Total EMI' => 'Total  EMI', 'TCO/FOS Name' => 'TCO/FOS Name',
+    ];
+
+    public function feedback(Request $request)
+    {
+        $query = $this->feedbackQuery($request);
+        $page = (clone $query)->paginate(50)->withQueryString();
+
+        // Loan No dropdown: every loan that has feedback (limited to the cases this user may see)
+        $forLoans = clone $request;
+        $forLoans->query->remove('loan_no');
+        $forLoans->request->remove('loan_no');
+        $loanNos = CollectionCase::whereIn('id', $this->feedbackQuery($forLoans)->reorder()->select('case_id'))
+            ->whereNotNull('loan_account_no')->distinct()->orderBy('loan_account_no')->limit(2000)->pluck('loan_account_no');
+
+        return view('followups.feedback', [
+            'loanNos' => $loanNos,
+            'headings' => self::FEEDBACK_HEADINGS,
+            'rows' => $this->feedbackRows($page->getCollection()),
+            'paginator' => $page,
+            'count' => (clone $query)->count(),
+            'actionCodes' => self::ACTION_CODES,
+            'finances' => \App\Models\EmployeeOfficeDetail::FINANCES,
+            'products' => \App\Models\EmployeeOfficeDetail::PRODUCTS,
+            'staff' => Employee::ofType(['FOS', 'TCO'])->orderBy('name_as_per_aadhaar')->get(['id', 'name_as_per_aadhaar']),
+        ]);
+    }
+
+    /** Excel file in the Feedback_Download.xlsx layout (one sheet "feedback-download", 15 columns). */
+    public function feedbackDownload(Request $request)
+    {
+        $query = $this->feedbackQuery($request);
+        $keys = array_keys(self::FEEDBACK_FILE_COLUMNS);
+        $name = 'Feedback_Download_' . now()->format('Ymd_His');
+
+        if ($request->input('format') === 'csv') {
+            return response()->streamDownload(function () use ($query, $keys) {
+                $out = fopen('php://output', 'w');
+                fwrite($out, "\xEF\xBB\xBF");
+                fputcsv($out, array_values(self::FEEDBACK_FILE_COLUMNS));
+                $query->chunk(500, function ($chunk) use ($out, $keys) {
+                    foreach ($this->feedbackRows($chunk) as $row) {
+                        fputcsv($out, array_map(fn ($k) => $row[$k] ?? null, $keys));
+                    }
+                });
+                fclose($out);
+            }, $name . '.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+        }
+
+        $book = new \App\Support\SimpleXlsx('feedback-download', array_values(self::FEEDBACK_FILE_COLUMNS));
+        $query->chunk(500, function ($chunk) use ($book, $keys) {
+            foreach ($this->feedbackRows($chunk) as $row) {
+                $book->addRow(array_map(fn ($k) => $row[$k] ?? null, $keys));
+            }
+        });
+        $tmp = tempnam(sys_get_temp_dir(), 'fb');
+        $book->save($tmp);
+
+        return response()->download($tmp, $name . '.xlsx', [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ])->deleteFileAfterSend(true);
     }
 }
