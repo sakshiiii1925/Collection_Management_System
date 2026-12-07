@@ -66,17 +66,30 @@ class CollectionCase extends Model
             $dpd <= 90 => '3',
             $dpd <= 120 => '4',
             $dpd <= 150 => '5',
-            default => '6',
+            $dpd <= 180 => '6',
+            $dpd <= 210 => '7',
+            $dpd <= 240 => '8',
+            $dpd <= 270 => '9',
+            $dpd <= 300 => '10',
+            $dpd <= 330 => '11',
+            default => '12',
         };
     }
 
-    /** Bucket (BKT) values, as shown on screen and in the allocation file. WOFF = written-off loan. */
-    public const BUCKETS = ['1', '2', '3', '4', '5', '6', 'WOFF'];
+    public const MATURE = 'MATURE';
+
+    /** Current / not yet overdue bucket (BKT-X). */
+    public const BKT_X = 'X';
+
+    /** Bucket (BKT) values, as shown on screen and in the allocation file. X = BKT-X, MATURE = matured loan, WOFF = written-off loan. */
+    public const BUCKETS = ['X', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', 'MATURE', 'WOFF'];
 
     /** Days-past-due range behind each bucket. */
     public const BUCKET_RANGES = [
         '1' => '0-30 DPD', '2' => '31-60 DPD', '3' => '61-90 DPD', '4' => '91-120 DPD',
-        '5' => '121-150 DPD', '6' => '150+ DPD', 'WOFF' => 'Write off',
+        '5' => '121-150 DPD', '6' => '151-180 DPD', '7' => '181-210 DPD', '8' => '211-240 DPD',
+        '9' => '241-270 DPD', '10' => '271-300 DPD', '11' => '301-330 DPD', '12' => '330+ DPD',
+        'X' => 'Current', 'MATURE' => 'Matured', 'WOFF' => 'Write off',
     ];
 
     public static function bucketRange(?string $bucket): string

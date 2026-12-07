@@ -78,7 +78,7 @@
                 <div class="col-md-3">
                     <label class="form-label">DPD (days past due) <span class="text-danger">*</span></label>
                     <input type="number" min="0" name="dpd" value="{{ old('dpd', $case->dpd) }}" class="form-control" required>
-                    <div class="form-text">Bucket is set automatically from DPD (1 = 0-30, 2 = 31-60, 3 = 61-90, 4 = 91-120, 5 = 121-150, 6 = 150+; WOFF = write off).</div>
+                    <div class="form-text">Bucket is set automatically from DPD (1 = 0-30, 2 = 31-60, 3 = 61-90 ... 12 = 330+, 30 days per bucket; X, MATURE and WOFF come from the allocation file).</div>
                 </div>
 
                 <div class="col-md-6">

@@ -230,7 +230,8 @@ class AllocationToolsController extends Controller implements HasMiddleware
         $bucket = fn ($b) => match (true) {
             $b === null || $b === '' => null,
             $b === CollectionCase::WRITE_OFF => 'WOFF',
-            (string) $b === '0' => 'BKT-X',
+            (string) $b === '0', $b === CollectionCase::BKT_X => 'BKT-X',
+            $b === CollectionCase::MATURE => 'MATURE',
             is_numeric($b) => 'BKT-' . (int) $b,
             default => (string) $b,
         };

@@ -548,7 +548,7 @@ class CollectionReceiptController extends Controller implements HasMiddleware
                 CollectionReceipt::PAYEE_TYPES[$r->payee_type] ?? $r->payee_type,
                 CollectionReceipt::COLLECTION_MODES[$r->collection_mode] ?? $r->collection_mode,
                 CollectionReceipt::MODES[$r->mode] ?? $r->mode, $when, $r->bank_name,
-                is_numeric($bkt) ? 'BKT-' . (int) $bkt : $bkt,
+                is_numeric($bkt) ? 'BKT-' . (int) $bkt : ($bkt === 'X' ? 'BKT-X' : $bkt),
                 $num($r->total_emi), $num($r->cbc_amount), $num($r->lpp_amount), $num($r->other_amount), $num($r->amount),
                 $r->remarks,
                 match ($r->receipt_type) { 'settlement' => 'SETTLEMENT', 'foreclosure' => 'FORECLOUSRE', default => 'REGULAR' },

@@ -366,7 +366,7 @@ class AllocationImportController extends Controller implements HasMiddleware
 
             $parsed = $this->parseBucket($r['bkt'] ?? '');
             $dpd = $this->num($r['current_dpd'] ?? '') ?? $this->num($r['dpd'] ?? '')
-                ?? ($parsed === null || $parsed === CollectionCase::WRITE_OFF ? 0 : $this->dpdForBucket((float) $parsed));
+                ?? (! is_numeric($parsed) ? 0 : $this->dpdForBucket((float) $parsed));
             $bucket = $parsed ?? CollectionCase::bucketFor((int) $dpd);
             $due = $this->num($r['total_due_amount'] ?? '');
             $pos = $this->num($r['pos'] ?? '');
@@ -584,7 +584,7 @@ class AllocationImportController extends Controller implements HasMiddleware
         return null;
     }
 
-    /** "1", "BKT-3", "6+", "BKT-X" (current => 1), "WOFF" (write off) => '1'..'6' / 'WOFF'; null if unreadable. */
+    /** "1" to "12", "BKT-3", "12+", "BKT-X", "MATURE", "WOFF" => '1'..'12' / 'X' / 'MATURE' / 'WOFF'; null if unreadable. */
     private function parseBucket($v): ?string
     {
         $v = strtoupper(trim((string) $v));
@@ -594,11 +594,14 @@ class AllocationImportController extends Controller implements HasMiddleware
         if (str_starts_with($v, 'WOFF') || str_starts_with($v, 'WRITE')) {
             return CollectionCase::WRITE_OFF;
         }
+        if (str_starts_with($v, 'MATUR') || str_starts_with($v, 'MUTUR')) {
+            return CollectionCase::MATURE;
+        }
         if (preg_match('/^(?:BKT-?)?X$/', $v)) {
-            return '1';
+            return CollectionCase::BKT_X;
         }
         if (preg_match('/^(?:BKT-?)?(\d+)(?:\.0+)?\+?$/', $v, $m)) {
-            return (string) max(1, min((int) $m[1], 6));
+            return (string) max(1, min((int) $m[1], 12));
         }
 
         return null;
@@ -607,7 +610,7 @@ class AllocationImportController extends Controller implements HasMiddleware
     private function dpdForBucket(?float $bkt): int
     {
         return match (true) {
-            $bkt === null || $bkt <= 0 => 0, default => (int) (($bkt - 1) * 30 + 1), // 1=>1, 2=>31 ... 6=>151
+            $bkt === null || $bkt <= 0 => 0, default => (int) (($bkt - 1) * 30 + 1), // 1=>1, 2=>31 ... 12=>331
         };
     }
 
