@@ -197,16 +197,6 @@
                     <i class="bi bi-people"></i><span>Employee Master</span><i class="bi bi-chevron-right ms-auto"></i>
                 </a>
             @endcan
-            @can('branches.view')
-                <a href="{{ route('branches.index') }}" class="quick-action">
-                    <i class="bi bi-diagram-3"></i><span>Branches</span><i class="bi bi-chevron-right ms-auto"></i>
-                </a>
-            @endcan
-            @can('agencies.view')
-                <a href="{{ route('agencies.index') }}" class="quick-action">
-                    <i class="bi bi-buildings"></i><span>Agencies</span><i class="bi bi-chevron-right ms-auto"></i>
-                </a>
-            @endcan
         </div>
     </div>
 </div>

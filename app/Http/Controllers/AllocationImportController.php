@@ -373,7 +373,7 @@ class AllocationImportController extends Controller implements HasMiddleware
 
             $branch = $branchByKey[strtoupper(trim($r['branch'] ?? ''))] ?? null;
             if (($r['branch'] ?? '') !== '' && ! $branch) {
-                $problems[] = ['level' => 'warning', 'row' => $line, 'msg' => "Branch \"{$r['branch']}\" not found in Agency & Branch. Case loaded without a branch."];
+                $problems[] = ['level' => 'warning', 'row' => $line, 'msg' => "Branch \"{$r['branch']}\" not found (valid branches: Baramati, Pandharpur, Satara, Ahmednagar). Case loaded without a branch."];
                 $stats['warnings']++;
             }
             $agencyId = $this->agencyId($agencies, $r) ?? $branch?->agency_id;

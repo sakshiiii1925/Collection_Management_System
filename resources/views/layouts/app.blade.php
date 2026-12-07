@@ -84,21 +84,6 @@
                 @endif
                 @endif
 
-                @if(auth()->user()->can('agencies.view') || auth()->user()->can('branches.view'))
-                <a href="{{ auth()->user()->can('agencies.view') ? route('agencies.index') : route('branches.index') }}"
-                    class="menu-item {{ request()->routeIs('agencies.*', 'branches.*') ? 'active' : '' }}">
-                    <i class="bi bi-building"></i>
-                    <span>Agency & Branch</span>
-                </a>
-                @endif
-
-                @if(auth()->user()->can('clients.view'))
-                <a href="#" class="menu-item">
-                    <i class="bi bi-bank"></i>
-                    <span>Client Management</span>
-                </a>
-                @endif
-
                 @if(auth()->user()->can('allocations.view'))
                 <a href="{{ route('allocations.list') }}" class="menu-item {{ request()->routeIs('allocations.*', 'cases.*') ? 'active' : '' }}">
                     <i class="bi bi-folder2-open"></i>

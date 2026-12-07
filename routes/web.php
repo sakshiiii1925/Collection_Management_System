@@ -4,8 +4,6 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\EmployeeImportController;
 use App\Http\Controllers\RolePermissionController;
-use App\Http\Controllers\AgencyController;
-use App\Http\Controllers\BranchController;
 use App\Http\Controllers\CollectionCaseController;
 use App\Http\Controllers\AllocationController;
 use App\Http\Controllers\FollowUpController;
@@ -106,10 +104,6 @@ Route::middleware('auth')->group(function () {
     Route::put('/role-permissions/{role}', [RolePermissionController::class, 'update'])
         ->middleware('permission:permissions.assign')
         ->name('role-permissions.update');
-
-    // Agency & Branch (permissions are enforced inside the controllers)
-    Route::resource('agencies', AgencyController::class)->except(['show']);
-    Route::resource('branches', BranchController::class)->except(['show']);
 
     // ---- Cases (import routes must stay above the resource) ----
     Route::get('/cases/import', [CollectionCaseController::class, 'importForm'])->name('cases.import');

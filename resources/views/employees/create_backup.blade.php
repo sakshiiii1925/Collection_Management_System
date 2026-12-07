@@ -186,7 +186,7 @@
         accept="image/jpeg,image/png,image/webp"
     >
     <small class="text-muted">
-        JPG, PNG किंवा WEBP. Maximum size: 2 MB.
+        JPG, PNG, WEBP. Maximum size: 2 MB.
     </small>
 </div>
 
