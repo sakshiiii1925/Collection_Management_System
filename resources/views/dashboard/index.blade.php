@@ -9,7 +9,7 @@
     <div>
         <h2 class="page-title">Dashboard Overview</h2>
         <p class="page-subtitle mb-0">
-            Welcome to Collection Pro Management System
+            Welcome to CAMS
         </p>
     </div>
 

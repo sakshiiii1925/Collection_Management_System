@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Login | Collection Pro</title>
+    <title>Login | CAMS</title>
 
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
@@ -122,7 +122,7 @@
 
             <div class="brand-icon">C</div>
 
-            <h1 class="brand-title">Collection Pro</h1>
+            <h1 class="brand-title">CAMS</h1>
 
             <p class="brand-subtitle">
                 Collection Agency Management System

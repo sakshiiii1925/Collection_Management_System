@@ -20,7 +20,7 @@
             <div>
                 <h4 class="fw-bold mb-1">Edit Employee</h4>
                 <p class="text-muted mb-0">
-                    Update employee information in Collection Pro
+                    Update employee information in CAMS
                 </p>
             </div>
 

@@ -35,6 +35,7 @@ class PermissionSeeder extends Seeder
 
             'expenses' => ['view', 'create', 'approve', 'reject'],
             'reports' => ['view', 'export', 'print'],
+            'ptp_master' => ['create', 'edit'],
 
             'users' => ['view', 'create', 'edit', 'delete'],
             'roles' => ['view', 'create', 'edit', 'delete'],

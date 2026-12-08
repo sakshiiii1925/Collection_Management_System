@@ -39,6 +39,8 @@ class RolePermissionSeeder extends Seeder
 
             'Manager' => [
                 'dashboard.view',
+                'ptp_master.create',
+                'ptp_master.edit',
                 'employees.view',
                 'employees.create',
                 'employees.edit',

@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>@yield('title', 'Dashboard') | Collection Pro</title>
+    <title>@yield('title', 'Dashboard') | CAMS</title>
 
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
@@ -21,7 +21,7 @@
             <div class="brand">
                 <div class="brand-icon"><i class="bi bi-bank"></i></div>
                 <div>
-                    <h5>Collection Pro</h5>
+                    <h5>CAMS</h5>
                     <small>Management System</small>
                 </div>
             </div>
@@ -173,10 +173,17 @@
                 @endif
 
                 @if(auth()->user()->can('reports.view'))
-                <a href="#" class="menu-item">
+                <a href="{{ route('reports.manager-approval') }}" class="menu-item {{ request()->routeIs('reports.*') ? 'active' : '' }}">
                     <i class="bi bi-bar-chart"></i>
                     <span>Reports</span>
                 </a>
+                @if(request()->routeIs('reports.*'))
+                <div class="menu-sub">
+                    <a href="{{ route('reports.manager-approval') }}" class="{{ request()->routeIs('reports.manager-approval*') ? 'active' : '' }}">Manager Approval</a>
+                    <a href="{{ route('reports.follow-up-summary') }}" class="{{ request()->routeIs('reports.follow-up-summary*') ? 'active' : '' }}">Follow-up Summary</a>
+                    <a href="{{ route('reports.ptp-master') }}" class="{{ request()->routeIs('reports.ptp-master*') ? 'active' : '' }}">PTP Master</a>
+                </div>
+                @endif
                 @endif
 
                 @if(auth()->user()->canAny(['settings.view', 'permissions.assign']))
@@ -272,7 +279,7 @@
             </section>
 
             <footer class="app-footer">
-                © {{ date('Y') }} Collection Pro. All rights reserved. &nbsp;·&nbsp; Release 1.0
+                © {{ date('Y') }} CAMS. All rights reserved. &nbsp;·&nbsp; Release 1.0
             </footer>
 
         </main>

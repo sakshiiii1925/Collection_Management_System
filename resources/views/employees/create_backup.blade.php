@@ -9,7 +9,7 @@
             <div>
                 <h4 class="fw-bold mb-1">Add New Employee</h4>
                 <p class="text-muted mb-0">
-                    Register a new employee in Collection Pro
+                    Register a new employee in CAMS
                 </p>
             </div>
 

@@ -10,7 +10,7 @@
     <div>
         <h2 class="page-title">Product Manager Dashboard</h2>
         <p class="page-subtitle mb-0">
-            Welcome to Collection Pro – Product Management
+            Welcome to CAMS – Product Management
         </p>
     </div>
 

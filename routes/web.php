@@ -142,6 +142,21 @@ Route::middleware('auth')->group(function () {
     Route::get('/allocations/monthly/download', [$tools, 'monthlyDownload'])->name('allocations.monthly.download');
     Route::post('/allocations/{allocation}/release', [AllocationController::class, 'release'])->name('allocations.release');
 
+    // ---- Reports ----
+    $reports = \App\Http\Controllers\ReportController::class;
+    Route::get('/reports', [$reports, 'index'])->name('reports.index');
+    Route::get('/reports/manager-approval', [$reports, 'managerApproval'])->name('reports.manager-approval');
+    Route::get('/reports/manager-approval/download', [$reports, 'managerApprovalDownload'])->name('reports.manager-approval.download');
+    Route::get('/reports/manager-approval/checking', [$reports, 'managerCheckingDownload'])->name('reports.manager-checking.download');
+    $ptp = \App\Http\Controllers\PtpMasterController::class;
+    Route::get('/reports/ptp-master', [$ptp, 'index'])->name('reports.ptp-master');
+    Route::get('/reports/ptp-master/download', [$ptp, 'download'])->name('reports.ptp-master.download');
+    Route::post('/reports/ptp-master', [$ptp, 'store'])->name('reports.ptp-master.store');
+    Route::get('/reports/ptp-master/{ptp}/edit', [$ptp, 'edit'])->name('reports.ptp-master.edit');
+    Route::put('/reports/ptp-master/{ptp}', [$ptp, 'update'])->name('reports.ptp-master.update');
+    Route::get('/reports/follow-up-summary', [$reports, 'followUpSummary'])->name('reports.follow-up-summary');
+    Route::get('/reports/follow-up-summary/download', [$reports, 'followUpSummaryDownload'])->name('reports.follow-up-summary.download');
+
     // ---- Follow-ups ----
     Route::get('/follow-ups', [FollowUpController::class, 'index'])->name('follow-ups.index');
     Route::get('/follow-ups/feedback', [FollowUpController::class, 'feedback'])->name('follow-ups.feedback');

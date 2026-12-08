@@ -10,7 +10,7 @@
     <div>
         <h2 class="page-title">Branch Manager Dashboard</h2>
         <p class="page-subtitle mb-0">
-            Welcome to Collection Pro – Branch Operations
+            Welcome to CAMS – Branch Operations
         </p>
     </div>
 

@@ -141,11 +141,11 @@ class FollowUpController extends Controller implements HasMiddleware
         'wrong_number' => 'WN', 'refused' => 'RTP', 'other' => 'OTH',
     ];
 
-    private function feedbackQuery(Request $request)
+    public function feedbackQuery(Request $request)
     {
-        // The page only filters by Loan No: with no dates / status given, every feedback of the loan(s) is included
-        $from = $request->input('from');
-        $to = $request->input('to', $from);
+        // Filters: Loan No, From / To date and Contact Mode. With no dates / status given, every feedback is included
+        $from = $request->input('from') ?: ($request->filled('to') ? '1900-01-01' : null); // only a To date = everything up to it
+        $to = $request->input('to') ?: $request->input('from');
         $status = in_array($request->input('status'), ['completed', 'pending', 'all'], true) ? $request->input('status') : 'all';
         // the day a contact happened: completion day, or the scheduled day for one not done yet
         $day = 'COALESCE(DATE(completed_at), due_date)';
@@ -155,6 +155,7 @@ class FollowUpController extends Controller implements HasMiddleware
             ->when($status !== 'all', fn ($q) => $q->where('status', $status))
             ->when($from, fn ($q) => $q->whereRaw("{$day} BETWEEN ? AND ?", [$from, $to ?: $from]))
             ->when($request->filled('employee_id'), fn ($q) => $q->where('employee_id', $request->employee_id))
+            ->when(array_key_exists((string) $request->input('mode'), self::FEEDBACK_MODES), fn ($q) => $q->where('mode', $request->input('mode')))
             ->when($request->filled('action_code'), fn ($q) => $q->where('outcome', array_search($request->action_code, self::ACTION_CODES, true) ?: '-'))
             ->when($request->filled('finance_name'), fn ($q) => $q->whereHas('case', fn ($c) => $c->where('finance_name', $request->finance_name)))
             ->when($request->filled('product'), fn ($q) => $q->whereHas('case', fn ($c) => $c->where('product', $request->product)))
@@ -170,7 +171,7 @@ class FollowUpController extends Controller implements HasMiddleware
     }
 
     /** Turn follow-ups into download rows (column heading => value). Srno and next follow-up date are worked out per loan. */
-    private function feedbackRows(Collection $followUps): array
+    public function feedbackRows(Collection $followUps): array
     {
         // every follow-up of these loans, in the order they happened
         $siblings = FollowUp::whereIn('case_id', $followUps->pluck('case_id')->unique())
@@ -224,7 +225,10 @@ class FollowUpController extends Controller implements HasMiddleware
         return $rows;
     }
 
-    private const FEEDBACK_HEADINGS = [
+    /** Contact modes offered in the Feedback filters (besides "All"). */
+    public const FEEDBACK_MODES = ['call' => 'Calling', 'visit' => 'Visit', 'confirmation' => 'Confirmation'];
+
+    public const FEEDBACK_HEADINGS = [
         'Loan No', 'Srno', 'Customer Name', 'Visit Date', 'Person Contacted', 'Contact Place', 'Action Code', 'Remark',
         'Followup Date', 'Action Amount', 'Contact Mode', 'Contact No', 'Agency Id', 'Total EMI', 'TCO/FOS Name', 'Finance', 'Product',
     ];
@@ -252,6 +256,7 @@ class FollowUpController extends Controller implements HasMiddleware
         return view('followups.feedback', [
             'loanNos' => $loanNos,
             'headings' => self::FEEDBACK_HEADINGS,
+            'modes' => self::FEEDBACK_MODES,
             'rows' => $this->feedbackRows($page->getCollection()),
             'paginator' => $page,
             'count' => (clone $query)->count(),
