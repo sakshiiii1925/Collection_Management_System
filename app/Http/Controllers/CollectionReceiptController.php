@@ -257,8 +257,12 @@ class CollectionReceiptController extends Controller implements HasMiddleware
         ]);
         $query = $this->listQuery($request, 'verified');
 
+        $page = (clone $query)->orderByDesc('collected_on')->orderByDesc('id')->paginate(50)->withQueryString();
+
         return view('collections.approved', $this->listFilters() + [
-            'receipts' => (clone $query)->orderByDesc('collected_on')->orderByDesc('id')->paginate(50)->withQueryString(),
+            'receipts' => $page,
+            'rows' => $page->getCollection()->map(fn ($r) => ['id' => $r->id, 'case_id' => $r->case_id] + ['cells' => $this->approvedRow($r)]),
+            'headings' => array_keys($this->approvedRow(new CollectionReceipt())),
             'total' => (clone $query)->sum('amount'),
             'count' => (clone $query)->count(),
             'from' => $request->input('from'),
@@ -278,13 +282,15 @@ class CollectionReceiptController extends Controller implements HasMiddleware
         $request->request->remove('status');
 
         $query = $this->listQuery($request, $status === 'all' ? null : $status)->reorder()->orderBy('collection_receipts.id');
-        $headings = array_keys($this->approvalRow(new CollectionReceipt()));
+        // the Approval Sheet (approved receipts) uses the Approved_Collection layout; Pending / Rejected / all keep the screen layout
+        $rowOf = $status === 'verified' ? fn ($r) => $this->approvedRow($r) : fn ($r) => $this->approvalRow($r);
+        $headings = array_keys($rowOf(new CollectionReceipt()));
         $name = ['pending' => 'Pending_Approval_Sheet', 'verified' => 'Approval_Sheet', 'rejected' => 'Rejected_Sheet', 'all' => 'Collection_Sheet'][$status] . '_' . now()->format('Ymd_His');
 
         $book = new \App\Support\SimpleXlsx($status === 'pending' ? 'pending-approval' : 'approval', $headings);
-        $query->chunkById(500, function ($chunk) use ($book) {
+        $query->chunkById(500, function ($chunk) use ($book, $rowOf) {
             foreach ($chunk as $r) {
-                $book->addRow(array_values($this->approvalRow($r)));
+                $book->addRow(array_values($rowOf($r)));
             }
         }, 'collection_receipts.id', 'id');
         $tmp = tempnam(sys_get_temp_dir(), 'sheet');
@@ -372,6 +378,58 @@ class CollectionReceiptController extends Controller implements HasMiddleware
     }
 
     /** Columns of the admin approval screen, in display order. */
+    /** Approved Collection list / sheet (Approved_Collection.xlsx layout): same columns, same order. */
+    private function approvedRow(CollectionReceipt $r): array
+    {
+        $c = $r->case;
+        $d = fn ($v) => $v?->format('d-m-Y');
+        $pm = $c?->productManager;
+
+        return [
+            'Loan No' => $c?->loan_account_no ?: $c?->case_no,
+            'Customer Name' => $c?->customer_name,
+            'Finance' => $c?->finance_name,
+            'Product' => $c?->product,
+            'Collection Mode' => CollectionReceipt::COLLECTION_MODES[$r->collection_mode] ?? $r->collection_mode,
+            'Payment Mode' => CollectionReceipt::MODES[$r->mode] ?? $r->mode,
+            'Online Mode' => CollectionReceipt::ONLINE_MODES[$r->online_mode] ?? $r->online_mode,
+            'Loan Bucket' => $c?->bucket,
+            'Approval' => ['verified' => 'Approved', 'pending' => 'Pending', 'rejected' => 'Rejected'][$r->status] ?? ucfirst((string) $r->status),
+            'FOS Name' => $r->collector?->name_as_per_aadhaar ?: $c?->currentFos?->employee?->name_as_per_aadhaar,
+            'Total EMI' => $r->total_emi,
+            'CBC' => $r->cbc_amount,
+            'LPP' => $r->lpp_amount,
+            'Other Amonut' => $r->other_amount,
+            'FC Amount' => $r->fc_amount,
+            'Settl. Amount' => $r->settlement_amount,
+            'Paid Amount' => $r->amount,
+            'Re-Enter Amount' => $r->loan_reenter_amount,
+            'Cheque Dd Date' => $d($r->cheque_date),
+            'Cheque Dd No' => $r->cheque_no ?: ($r->mode === 'cheque' ? $r->reference_no : null),
+            'Cheque Dd Micr No' => $r->micr_no,
+            'Cheque Dd Bank Name' => $r->bank_name,
+            'Receipts Made By' => CollectionReceipt::PAYEE_TYPES[$r->payee_type] ?? $r->payee_type,
+            'Receipts Made Name' => null,
+            'Receipt No' => $r->receipt_no,
+            'Receipt Date' => $d($r->collected_on),
+            'Repo Date' => $d($r->repo_date),
+            'Repo Kit No' => $r->repo_kit_no,
+            'Yard Parking Date' => $d($r->parking_date),
+            'Yard Name' => $r->yard_name,
+            'Vehicle Model' => $r->vehicle_model,
+            'Vehicle Reg No' => $r->vehicle_reg_no,
+            'Vehicle Engin No' => $r->vehicle_engine_no,
+            'Vehicle Chasis No' => $r->chassis_no,
+            'Repo Col Type' => $r->repo_col_type,
+            'Repo Team' => $r->repo_team,
+            'Vehicle Handover' => $r->vehicle_handover === null ? null : ($r->vehicle_handover ? 'Yes' : 'No'),
+            'Remarks' => $r->remarks,
+            'Branch Name' => $c?->branch?->name,
+            'Product Manager' => $pm ? trim($pm->employee_id . '  ' . $pm->name_as_per_aadhaar) : null,
+            'Loan Pos' => $c?->pos_amount,
+        ];
+    }
+
     private function approvalRow(CollectionReceipt $r): array
     {
         $c = $r->case;

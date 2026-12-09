@@ -4,6 +4,7 @@
 @section('page-heading', 'Collection')
 
 @section('content')
+@php $moneyCols = ['Total EMI', 'CBC', 'LPP', 'Other Amonut', 'FC Amount', 'Settl. Amount', 'Paid Amount', 'Re-Enter Amount', 'Loan Pos']; @endphp
 <div class="container-fluid">
     @include('collections._tabs')
 
@@ -31,31 +32,25 @@
 
     <div class="card border-0 shadow-sm">
         <div class="table-responsive">
-            <table class="table table-hover table-sm align-middle mb-0 text-nowrap" style="font-size:.88rem;">
+            <table class="table table-hover table-sm align-middle mb-0 text-nowrap" style="font-size:.85rem;">
                 <thead class="table-light"><tr>
-                    <th>Receipt No</th><th>Receipt Date</th><th>Loan No</th><th>Customer Name</th><th>Finance</th><th>Product</th><th>Bucket</th>
-                    <th>FOS Name</th><th class="text-end">Paid Amount</th><th>Payment Mode</th><th>Reference</th><th>Approved By</th><th>Approved On</th>
+                    @foreach($headings as $h)<th class="{{ in_array($h, $moneyCols, true) ? 'text-end' : '' }}">{{ $h }}</th>@endforeach
                 </tr></thead>
                 <tbody>
-                @forelse($receipts as $r)
-                    @php $c = $r->case; @endphp
+                @forelse($rows as $row)
                     <tr>
-                        <td class="fw-semibold">{{ $r->receipt_no }}</td>
-                        <td>{{ $r->collected_on->format('d-m-Y') }}</td>
-                        <td><a href="{{ route('cases.show', $c) }}" class="text-decoration-none">{{ $c->loan_account_no ?: $c->case_no }}</a></td>
-                        <td>{{ $c->customer_name }}</td>
-                        <td>{{ $c->finance_name ?: '-' }}</td>
-                        <td>{{ $c->product ?: '-' }}</td>
-                        <td>{{ $c->bucket ?? '-' }}</td>
-                        <td>{{ $r->collector?->name_as_per_aadhaar ?: ($c->currentFos?->employee?->name_as_per_aadhaar ?: '-') }}</td>
-                        <td class="text-end">₹{{ number_format($r->amount, 2) }}</td>
-                        <td>{{ \App\Models\CollectionReceipt::MODES[$r->mode] ?? $r->mode }}</td>
-                        <td>{{ $r->cheque_no ?: ($r->reference_no ?: '-') }}</td>
-                        <td>{{ $r->verifier?->name ?: '-' }}</td>
-                        <td>{{ $r->verified_at?->format('d-m-Y H:i') ?: '-' }}</td>
+                        @foreach($row['cells'] as $label => $v)
+                            <td class="{{ in_array($label, $moneyCols, true) ? 'text-end' : '' }}">
+                                @if($label === 'Loan No')<a href="{{ route('cases.show', $row['case_id']) }}" class="text-decoration-none fw-semibold">{{ $v }}</a>
+                                @elseif($label === 'Approval')<span class="badge bg-success">{{ $v }}</span>
+                                @elseif($v === null || $v === '') -
+                                @elseif(in_array($label, $moneyCols, true)){{ number_format((float) $v, 2) }}
+                                @else{{ $v }}@endif
+                            </td>
+                        @endforeach
                     </tr>
                 @empty
-                    <tr><td colspan="13" class="text-center text-muted py-5">No approved collections for the selected dates.</td></tr>
+                    <tr><td colspan="{{ count($headings) }}" class="text-center text-muted py-5">No approved collections for the selected dates.</td></tr>
                 @endforelse
                 </tbody>
             </table>
