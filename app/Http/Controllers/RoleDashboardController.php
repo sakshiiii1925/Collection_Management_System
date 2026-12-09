@@ -84,6 +84,28 @@ class RoleDashboardController extends Controller
             $stats['remainingCalls'] = max(0, $activeCount - $calledCases);
         }
 
+        // TCO / FOS: today's and overdue follow-ups to work, and this month's results by PTP Master code
+        $workList = collect();
+        $ptpSummary = collect();
+        $feedbackCases = null;
+        if (in_array($type, ['tco', 'fos'], true) && ! $nobody) {
+            $mine = FollowUp::whereIn('case_id', $caseIds)
+                ->when(! $everything, fn ($q) => $q->where('employee_id', $person->id));
+            $workList = (clone $mine)->pending()->whereDate('due_date', '<=', today())
+                ->with(['case:id,case_no,loan_account_no,customer_name,mobile,outstanding_amount', 'employee.officeDetails', 'ptpMaster'])
+                ->orderBy('due_date')->limit(25)->get();
+            // allocation-wise feedback: every active allocated case with its latest feedback
+            $feedbackCases = (clone $active)->with(['latestFeedback.ptpMaster', 'followUps' => fn ($q) => $q->pending()->orderBy('due_date')])
+                ->when(request('q'), fn ($q, $t) => $q->where(fn ($w) => $w->where('customer_name', 'like', "%{$t}%")
+                    ->orWhere('loan_account_no', 'like', "%{$t}%")->orWhere('case_no', 'like', "%{$t}%")))
+                ->orderByDesc('dpd')->orderByDesc('outstanding_amount')
+                ->paginate(15, ['*'], 'cases')->withQueryString();
+            $ptpSummary = (clone $mine)->where('status', 'completed')->whereNotNull('ptp_sub_code')
+                ->whereDate('completed_at', '>=', $monthStart)
+                ->selectRaw('ptp_sub_code, COUNT(*) as total, SUM(promise_amount) as amount')
+                ->groupBy('ptp_sub_code')->orderByDesc('total')->get();
+        }
+
         $byBucket = (clone $active)->selectRaw('bucket, COUNT(*) as total, SUM(outstanding_amount) as amount')
             ->groupBy('bucket')->get()->keyBy('bucket');
 
@@ -98,12 +120,16 @@ class RoleDashboardController extends Controller
             'cfg' => $cfg,
             'person' => $person,
             'isAdmin' => $isAdmin,
+            'canAddFeedback' => ! $isAdmin && $person && \App\Models\FollowUp::responderRole($user) === strtoupper($type),
             'everything' => $everything,
             'nobody' => $nobody,
             'stats' => $stats,
             'byBucket' => $byBucket,
             'topCases' => $topCases,
             'recentReceipts' => $recentReceipts,
+            'workList' => $workList,
+            'feedbackCases' => $feedbackCases,
+            'ptpSummary' => $ptpSummary,
             'members' => $cfg['team'] ? $this->memberStats($type, $person, $everything, $nobody, $monthStart) : collect(),
             'branchRows' => $type === 'branch-manager' ? $this->branchStats($person, $everything, $nobody, $monthStart) : collect(),
             'pickList' => $isAdmin ? $this->pickList($type) : collect(),

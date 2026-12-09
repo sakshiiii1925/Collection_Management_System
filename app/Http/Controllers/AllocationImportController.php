@@ -201,7 +201,12 @@ class AllocationImportController extends Controller implements HasMiddleware
         if (! ($state = $this->state($request))) {
             return redirect()->route('allocations.import');
         }
-        $result = $this->process($this->canonical($this->loadRows($state), $state), true, $request->user());
+        // large allocation files take longer than PHP's default 30 s; finish even if the browser is closed
+        @set_time_limit(0);
+        ignore_user_abort(true);
+
+        $rows = $this->canonical($this->loadRows($state), $state);
+        $result = DB::transaction(fn () => $this->process($rows, true, $request->user()));
         $result['label'] = $state['label'];
         $this->discard($request);
         $request->session()->put('alloc_import_result', $result);
@@ -454,21 +459,27 @@ class AllocationImportController extends Controller implements HasMiddleware
             }
 
             if ($commit) {
-                DB::transaction(function () use ($loanNo, $payload, $targets, $user, &$stats) {
-                    $case = CollectionCase::where('case_no', $loanNo)->first();
-                    if ($case) {
-                        $case->update($payload);
-                    } else {
-                        $case = CollectionCase::create($payload + ['case_no' => $loanNo, 'status' => 'open', 'created_by' => $user->id]);
+                $cid = $caseIds[$loanNo] ?? null;
+                $case = $cid ? CollectionCase::find($cid) : null;
+                if ($case) {
+                    $case->update($payload);          // no query when nothing changed
+                } else {
+                    $case = CollectionCase::create($payload + ['case_no' => $loanNo, 'status' => 'open', 'created_by' => $user->id]);
+                }
+                foreach ($targets as $type => $employeeId) {
+                    $already = $live->has($case->id) && $live[$case->id]->contains(fn ($a) => $a->role_type === $type && (int) $a->employee_id === (int) $employeeId);
+                    if ($already) {
+                        continue;
                     }
-                    foreach ($targets as $type => $employeeId) {
-                        if ($this->allocate($case->id, $employeeId, $type, $user->id)) {
-                            $stats['allocated']++;
-                        }
+                    if ($this->allocate($case->id, $employeeId, $type, $user->id)) {
+                        $stats['allocated']++;
                     }
-                });
+                    // keep the in-memory view of live allocations current for repeated loan numbers
+                    $kept = ($live[$case->id] ?? collect())->reject(fn ($a) => $a->role_type === $type);
+                    $live[$case->id] = $kept->push((object) ['case_id' => $case->id, 'role_type' => $type, 'employee_id' => $employeeId]);
+                }
                 $existing[$loanNo] = null;
-                $caseIds[$loanNo] = CollectionCase::where('case_no', $loanNo)->value('id');
+                $caseIds[$loanNo] = $case->id;
             } else {
                 $stats['allocated'] += $newAlloc;
             }

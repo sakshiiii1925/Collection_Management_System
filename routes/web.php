@@ -173,6 +173,10 @@ Route::middleware('auth')->group(function () {
     Route::post('/follow-ups/import/cancel', [$fuImport, 'cancel'])->name('follow-ups.import.cancel');
     Route::get('/follow-ups/import/template', [$fuImport, 'template'])->name('follow-ups.import.template');
     Route::post('/cases/{case}/follow-ups', [FollowUpController::class, 'store'])->name('follow-ups.store');
+    // Customer Response (case-wise call / visit result, PTP Master codes): TCO = calls, FOS = visits
+    Route::get('/tco/responses', \App\Http\Controllers\CustomerResponseController::class)->defaults('type', 'tco')->name('tco.responses');
+    Route::get('/fos/responses', \App\Http\Controllers\CustomerResponseController::class)->defaults('type', 'fos')->name('fos.responses');
+    Route::post('/cases/{case}/follow-ups/feedback', [FollowUpController::class, 'addFeedback'])->name('follow-ups.feedback.store');
     Route::put('/follow-ups/{followUp}/complete', [FollowUpController::class, 'complete'])->name('follow-ups.complete');
     Route::put('/follow-ups/{followUp}/cancel', [FollowUpController::class, 'cancel'])->name('follow-ups.cancel');
 

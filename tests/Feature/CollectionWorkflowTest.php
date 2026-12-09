@@ -126,17 +126,21 @@ class CollectionWorkflowTest extends TestCase
         $this->actingAs($m)->post(route('follow-ups.store', $case), ['due_date' => today()->toDateString(), 'mode' => 'call'])->assertSessionHasNoErrors();
         $f = FollowUp::first();
 
+        $ptp = \App\Models\PtpMaster::where('sub_code', 'PTP')->where('type', 'TC')->first();
+
         // promise needs date + amount
-        $this->actingAs($m)->put(route('follow-ups.complete', $f), ['outcome' => 'promise_to_pay'])
+        $this->actingAs($m)->put(route('follow-ups.complete', $f), ['ptp_master_id' => $ptp->id])
             ->assertSessionHasErrors(['promise_date', 'promise_amount']);
 
         $this->actingAs($m)->put(route('follow-ups.complete', $f), [
-            'outcome' => 'promise_to_pay', 'promise_date' => today()->addDays(3)->toDateString(), 'promise_amount' => 5000,
+            'ptp_master_id' => $ptp->id, 'promise_date' => today()->addDays(3)->toDateString(), 'promise_amount' => 5000,
             'next_due_date' => today()->addDays(3)->toDateString(),
         ])->assertSessionHasNoErrors();
 
         $this->assertSame('promised', $case->fresh()->status);
         $this->assertSame('completed', $f->fresh()->status);
+        $this->assertSame('PTP', $f->fresh()->ptp_sub_code);
+        $this->assertSame('promise_to_pay', $f->fresh()->outcome);
         $this->assertSame(1, FollowUp::pending()->count()); // next one auto-scheduled
         $this->actingAs($m)->get(route('follow-ups.index', ['tab' => 'today']))->assertOk();
     }

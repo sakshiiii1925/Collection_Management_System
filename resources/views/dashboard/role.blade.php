@@ -33,6 +33,8 @@
     </div>
 </div>
 
+@include('partials.flash')
+
 @if($nobody)
     <div class="alert alert-warning">Your login is not linked to an employee record, so no cases can be shown. Ask HR / admin to link your login to your employee profile.</div>
 @endif
@@ -116,6 +118,120 @@
         </div>
     </div>
 </div>
+
+@if(in_array($type, ['tco', 'fos'], true))
+<div class="row g-3 mb-4">
+    <div class="col-xl-8">
+        <div class="content-card h-100">
+            <h6 class="fw-bold mb-1">{{ $type === 'tco' ? 'Calls to Make' : 'Visits to Make' }}</h6>
+            <p class="text-muted small mb-3">Due today and overdue. Record each result with a {{ $type === 'tco' ? 'TC (calling)' : 'FV (field visit)' }} code from the PTP Master.</p>
+            <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+                <thead><tr><th>Due</th><th>Customer</th><th>Mode</th><th class="text-end">Total Due Amount</th><th></th></tr></thead>
+                <tbody>
+                @forelse($workList as $f)
+                    <tr>
+                        <td class="text-nowrap">{{ $f->due_date->format('d M') }} @if($f->isOverdue())<span class="badge bg-danger">{{ $f->due_date->diffInDays(today()) }}d late</span>@endif</td>
+                        <td><a href="{{ route('cases.show', $f->case) }}" class="text-decoration-none fw-semibold">{{ $f->case->customer_name }}</a><br><small class="text-muted">{{ $f->case->loan_account_no ?: $f->case->case_no }}{{ $f->case->mobile ? ' · ' . $f->case->mobile : '' }}</small></td>
+                        <td>{{ \App\Models\FollowUp::MODES[$f->mode] ?? $f->mode }}</td>
+                        <td class="text-end">{{ $inr($f->case->outstanding_amount) }}</td>
+                        <td class="text-end">@can('followups.edit')<button class="btn btn-sm btn-light border" data-bs-toggle="collapse" data-bs-target="#work{{ $f->id }}">Record result</button>@endcan</td>
+                    </tr>
+                    @can('followups.edit')
+                        <tr class="collapse" id="work{{ $f->id }}"><td colspan="5">@include('followups.complete-form', ['f' => $f])</td></tr>
+                    @endcan
+                @empty
+                    <tr><td colspan="5" class="text-center text-muted py-4">Nothing due. {{ $type === 'tco' ? 'No calls' : 'No visits' }} pending today.</td></tr>
+                @endforelse
+                </tbody>
+            </table></div>
+        </div>
+    </div>
+    <div class="col-xl-4">
+        <div class="content-card h-100">
+            <h6 class="fw-bold mb-1">This Month by PTP Code</h6>
+            <p class="text-muted small mb-3">Results recorded from the PTP Master</p>
+            <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+                <thead><tr><th>Code</th><th class="text-end">Count</th><th class="text-end">Promised</th></tr></thead>
+                <tbody>
+                @forelse($ptpSummary as $r)
+                    <tr><td class="fw-semibold">{{ $r->ptp_sub_code }}</td><td class="text-end">{{ $r->total }}</td><td class="text-end">{{ $r->amount ? $inr($r->amount) : '-' }}</td></tr>
+                @empty
+                    <tr><td colspan="3" class="text-center text-muted py-4">No results recorded this month.</td></tr>
+                @endforelse
+                </tbody>
+            </table></div>
+        </div>
+    </div>
+</div>
+@endif
+
+@if($feedbackCases)
+@php
+    $fbOptions = \App\Models\PtpMaster::optionsFor(strtoupper($type));
+@endphp
+<div class="content-card mb-4" id="allocation-feedback">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div>
+            <h6 class="fw-bold mb-1">Allocation-wise Follow-up Feedback</h6>
+            <p class="text-muted small mb-0">Every allocated case with its latest {{ $type === 'tco' ? 'call' : 'visit' }} feedback.{{ $canAddFeedback ? ' Add feedback with a PTP Master code.' : '' }}</p>
+        </div>
+        <form method="GET" class="d-flex gap-2">
+            @if($person && $isAdmin)<input type="hidden" name="employee_id" value="{{ $person->id }}">@endif
+            <input type="search" name="q" value="{{ request('q') }}" class="form-control form-control-sm" placeholder="Customer / loan no">
+            <button class="btn btn-sm btn-light border">Search</button>
+        </form>
+    </div>
+    <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+        <thead><tr><th>Customer</th><th>Bucket</th><th class="text-end">Total Due Amount</th><th>Last feedback</th><th>Next follow-up</th><th></th></tr></thead>
+        <tbody>
+        @forelse($feedbackCases as $c)
+            @php $last = $c->latestFeedback; $next = $c->followUps->first(); @endphp
+            <tr>
+                <td><a href="{{ route('cases.show', $c) }}" class="text-decoration-none fw-semibold">{{ $c->customer_name }}</a><br><small class="text-muted">{{ $c->loan_account_no ?: $c->case_no }}</small></td>
+                <td>{{ $c->bucket ?: '-' }}</td>
+                <td class="text-end">{{ $inr($c->outstanding_amount) }}</td>
+                <td class="small">
+                    @if($last)
+                        <span class="badge bg-secondary">{{ $last->ptp_sub_code ?: (\App\Models\FollowUp::OUTCOMES[$last->outcome] ?? '') }}</span>
+                        {{ ($last->completed_at ?? $last->due_date)->format('d M') }}
+                        @if($last->promise_date) · ₹{{ number_format($last->promise_amount, 0) }} by {{ $last->promise_date->format('d M') }}@endif
+                        <div class="text-muted">{{ $last->ptpMaster?->remarks }}{{ $last->remarks ? ' · ' . \Illuminate\Support\Str::limit($last->remarks, 60) : '' }}</div>
+                    @else <span class="text-muted">No feedback yet</span> @endif
+                </td>
+                <td class="small text-nowrap">{{ $next ? $next->due_date->format('d M Y') : '-' }}</td>
+                <td class="text-end">@if($canAddFeedback)<button class="btn btn-sm btn-light border" data-bs-toggle="collapse" data-bs-target="#fb{{ $c->id }}">Add feedback</button>@endif</td>
+            </tr>
+            @if($canAddFeedback)
+            <tr class="collapse" id="fb{{ $c->id }}"><td colspan="6">
+                <form method="POST" action="{{ route('follow-ups.feedback.store', $c) }}" class="row g-2 bg-light rounded p-2">
+                    @csrf
+                    <input type="hidden" name="role" value="{{ strtoupper($type) }}">
+                    <div class="col-md-5"><label class="form-label small mb-0">Result (PTP Master)</label>
+                        <select name="ptp_master_id" class="form-select form-select-sm" required
+                                onchange="var o=this.options[this.selectedIndex];this.closest('form').querySelector('.ptp').classList.toggle('d-none', o.dataset.ptp !== '1')">
+                            <option value="">-- Select code --</option>
+                            @foreach($fbOptions as $code => $items)
+                                <optgroup label="{{ $code }}">@foreach($items as $p)<option value="{{ $p->id }}" data-ptp="{{ \App\Models\PtpMaster::outcomeFor($p->sub_code) === 'promise_to_pay' ? 1 : 0 }}">{{ $p->sub_code }} - {{ $p->remarks }}</option>@endforeach</optgroup>
+                            @endforeach
+                        </select></div>
+                    <div class="col-md-7 ptp d-none"><div class="row g-2">
+                        <div class="col-6"><label class="form-label small mb-0">Promise date</label><input type="date" name="promise_date" min="{{ date('Y-m-d') }}" class="form-control form-control-sm"></div>
+                        <div class="col-6"><label class="form-label small mb-0">Promise amount (₹)</label><input type="number" step="0.01" min="1" name="promise_amount" class="form-control form-control-sm"></div>
+                    </div></div>
+                    <div class="col-md-6"><label class="form-label small mb-0">Remarks</label><input type="text" name="remarks" class="form-control form-control-sm"></div>
+                    <div class="col-md-4"><label class="form-label small mb-0">Next follow-up (optional)</label><input type="date" name="next_due_date" min="{{ date('Y-m-d') }}" class="form-control form-control-sm"></div>
+                    <div class="col-md-2 d-flex align-items-end"><button class="btn btn-sm btn-primary w-100">Save</button></div>
+                </form>
+            </td></tr>
+            @endif
+        @empty
+            <tr><td colspan="6" class="text-center text-muted py-4">No allocated cases.</td></tr>
+        @endforelse
+        </tbody>
+    </table></div>
+    @if($feedbackCases->hasPages())<div class="mt-3">{{ $feedbackCases->fragment('allocation-feedback')->links() }}</div>@endif
+</div>
+@endif
 
 @if($cfg['team'])
 <div class="content-card mb-4">

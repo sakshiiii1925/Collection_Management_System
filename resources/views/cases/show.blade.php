@@ -78,6 +78,7 @@
         </div>
 
         <div class="col-xl-8">
+            @include('cases._customer-response')
             <div class="content-card mb-3">
                 <div class="d-flex justify-content-between align-items-center mb-3">
                     <h6 class="fw-bold mb-0">Follow-ups</h6>
@@ -107,7 +108,7 @@
                                 @if($f->status === 'pending')
                                     <span class="badge {{ $f->isOverdue() ? 'bg-danger' : 'bg-warning text-dark' }}">{{ $f->isOverdue() ? 'Overdue' : 'Pending' }}</span>
                                 @elseif($f->status === 'completed')
-                                    <span class="badge bg-success">{{ \App\Models\FollowUp::OUTCOMES[$f->outcome] ?? 'Done' }}</span>
+                                    <span class="badge bg-success">{{ $f->resultLabel() ?: 'Done' }}</span>
                                 @else
                                     <span class="badge bg-secondary">Cancelled</span>
                                 @endif

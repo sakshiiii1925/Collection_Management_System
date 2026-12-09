@@ -275,7 +275,10 @@ class ReportController extends Controller implements HasMiddleware
                 foreach ($chunk as $f) {
                     $name = ($f->employee ?? $f->case?->currentFos?->employee)?->name_as_per_aadhaar ?? 'Unassigned';
                     $people[$name] ??= $blank;
-                    $people[$name][self::OUTCOME_CODE[$f->outcome] ?? 'Other']++;
+                    // a recorded PTP Master code counts under its own column; older rows fall back to the outcome
+                    $col = $f->ptp_sub_code ? ucfirst(strtolower(preg_replace('/[^A-Za-z]/', '', $f->ptp_sub_code))) : (self::OUTCOME_CODE[$f->outcome] ?? 'Other');
+                    $col = $col === 'Reschedulement' ? 'Srreschedulement' : $col;
+                    $people[$name][array_key_exists($col, $blank) ? $col : 'Other']++;
                 }
             });
         ksort($people);

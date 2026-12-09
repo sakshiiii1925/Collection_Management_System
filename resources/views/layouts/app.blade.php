@@ -43,7 +43,13 @@
                     <a href="{{ route('follow-ups.feedback') }}" class="menu-item {{ request()->routeIs('follow-ups.feedback*') ? 'active' : '' }}">
                         <i class="bi bi-chat-square-text"></i><span>Feedback Download</span></a>
                     @endcan
+                    @can('tco.view')
+                    <a href="{{ route('tco.responses') }}" class="menu-item {{ request()->routeIs('tco.responses') ? 'active' : '' }}">
+                        <i class="bi bi-chat-dots"></i><span>Customer Response</span></a>
+                    @endcan
                     @can('allocations.view')
+                    <a href="{{ route('allocations.list') }}" class="menu-item {{ request()->routeIs('allocations.list', 'cases.*') ? 'active' : '' }}">
+                        <i class="bi bi-folder2-open"></i><span>My Allocation</span></a>
                     <a href="{{ route('allocations.download') }}" class="menu-item {{ request()->routeIs('allocations.download*') ? 'active' : '' }}">
                         <i class="bi bi-download"></i><span>TCO Allocation Download</span></a>
                     @endcan
@@ -141,17 +147,27 @@
                 @endif
 
                 @if(auth()->user()->can('tco.view'))
-                <a href="#" class="menu-item">
+                <a href="{{ route('tco.responses') }}" class="menu-item {{ request()->routeIs('tco.responses') ? 'active' : '' }}">
                     <i class="bi bi-headset"></i>
                     <span>TCO Management</span>
                 </a>
+                @if(request()->routeIs('tco.responses'))
+                <div class="menu-sub">
+                    <a href="{{ route('tco.responses') }}" class="active">Customer Response</a>
+                </div>
+                @endif
                 @endif
 
                 @if(auth()->user()->can('fos.view'))
-                <a href="#" class="menu-item">
+                <a href="{{ route('fos.responses') }}" class="menu-item {{ request()->routeIs('fos.responses') ? 'active' : '' }}">
                     <i class="bi bi-geo-alt"></i>
                     <span>FOS Management</span>
                 </a>
+                @if(request()->routeIs('fos.responses'))
+                <div class="menu-sub">
+                    <a href="{{ route('fos.responses') }}" class="active">Customer Response</a>
+                </div>
+                @endif
                 @endif
 
                 @if(auth()->user()->canAny(['agency_payout.view','payroll.view','reports.view']))

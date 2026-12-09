@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\CollectionCase;
 use App\Models\Employee;
 use App\Models\FollowUp;
+use App\Models\PtpMaster;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -19,7 +20,7 @@ class FollowUpController extends Controller implements HasMiddleware
     {
         return [
             new Middleware('permission:followups.view', only: ['index', 'feedback', 'feedbackDownload']),
-            new Middleware('permission:followups.create', only: ['store']),
+            new Middleware('permission:followups.create', only: ['store', 'addFeedback']),
             new Middleware('permission:followups.edit', only: ['complete', 'cancel']),
         ];
     }
@@ -30,7 +31,13 @@ class FollowUpController extends Controller implements HasMiddleware
         $visible = CollectionCase::visibleTo($request->user())->select('id');
 
         $base = FollowUp::query()->whereIn('case_id', $visible)
-            ->when($request->filled('employee_id'), fn ($q) => $q->where('employee_id', $request->employee_id));
+            ->when($request->filled('employee_id'), fn ($q) => $q->where('employee_id', $request->employee_id))
+            ->when(array_key_exists((string) $request->input('mode'), self::FEEDBACK_MODES), fn ($q) => $q->where('mode', $request->input('mode')))
+            ->when($request->filled('search'), function ($q) use ($request) {
+                $term = '%' . trim($request->search) . '%';
+                $q->whereHas('case', fn ($c) => $c->where('customer_name', 'like', $term)->orWhere('loan_account_no', 'like', $term)
+                    ->orWhere('case_no', 'like', $term)->orWhere('mobile', 'like', $term));
+            });
 
         $counts = [
             'overdue' => (clone $base)->overdue()->count(),
@@ -40,7 +47,7 @@ class FollowUpController extends Controller implements HasMiddleware
         ];
 
         $followUps = (clone $base)
-            ->with(['case', 'employee'])
+            ->with(['case.latestFeedback.ptpMaster', 'employee.officeDetails', 'ptpMaster'])
             ->when($tab === 'overdue', fn ($q) => $q->overdue()->orderBy('due_date'))
             ->when($tab === 'today', fn ($q) => $q->dueToday())
             ->when($tab === 'upcoming', fn ($q) => $q->pending()->whereDate('due_date', '>', today())->orderBy('due_date'))
@@ -53,6 +60,7 @@ class FollowUpController extends Controller implements HasMiddleware
             'followUps' => $followUps,
             'tab' => $tab,
             'counts' => $counts,
+            'modes' => self::FEEDBACK_MODES,
             'staff' => Employee::ofType(['FOS', 'TCO'])->orderBy('name_as_per_aadhaar')->get(['id', 'name_as_per_aadhaar']),
         ]);
     }
@@ -85,17 +93,28 @@ class FollowUpController extends Controller implements HasMiddleware
         $this->authorizeCase($followUp->case);
         abort_unless($followUp->status === 'pending', 422, 'This follow-up is already closed.');
 
+        // The result is a PTP Master code: TC codes for a tele caller, FV codes for a FOS (CF codes for both)
+        $role = $this->followUpRole($followUp);
         $data = $request->validate([
-            'outcome' => ['required', Rule::in(array_keys(FollowUp::OUTCOMES))],
+            'ptp_master_id' => ['required', Rule::exists('ptp_masters', 'id')->whereIn('type', $this->ptpTypes($role))],
             'remarks' => ['nullable', 'string', 'max:1000'],
-            'promise_date' => ['nullable', 'required_if:outcome,promise_to_pay', 'date', 'after_or_equal:today'],
-            'promise_amount' => ['nullable', 'required_if:outcome,promise_to_pay', 'numeric', 'min:1'],
+            'promise_date' => ['nullable', 'date', 'after_or_equal:today'],
+            'promise_amount' => ['nullable', 'numeric', 'min:1'],
             'next_due_date' => ['nullable', 'date', 'after_or_equal:today'],
         ]);
+
+        $ptp = PtpMaster::findOrFail($data['ptp_master_id']);
+        $data['outcome'] = PtpMaster::outcomeFor($ptp->sub_code);
+        // a promise needs its date and amount, whatever the form sent
+        if ($data['outcome'] === 'promise_to_pay' && (empty($data['promise_date']) || empty($data['promise_amount']))) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['promise_date' => 'Promise date is required for a PTP code.', 'promise_amount' => 'Promise amount is required for a PTP code.']);
+        }
 
         $followUp->update([
             'status' => 'completed',
             'outcome' => $data['outcome'],
+            'ptp_master_id' => $ptp->id,
+            'ptp_sub_code' => $ptp->sub_code,
             'remarks' => $data['remarks'] ?? $followUp->remarks,
             'promise_date' => $data['outcome'] === 'promise_to_pay' ? $data['promise_date'] : null,
             'promise_amount' => $data['outcome'] === 'promise_to_pay' ? $data['promise_amount'] : null,
@@ -120,6 +139,85 @@ class FollowUpController extends Controller implements HasMiddleware
         }
 
         return back()->with('success', 'Follow-up recorded.');
+    }
+
+    /** Allocation-wise feedback: record a call / visit result straight on an allocated case (no scheduled follow-up needed). */
+    public function addFeedback(Request $request, CollectionCase $case)
+    {
+        $this->authorizeCase($case);
+
+        // Only the TCO / FOS the case is allocated to may add a customer response; every other role just views them.
+        $role = FollowUp::responderRole($request->user());
+        abort_unless($role, 403, 'Only the allocated TCO / FOS can add a customer response.');
+        $me = Employee::where('user_id', $request->user()->id)->firstOrFail();
+        abort_unless(
+            $case->currentAllocations()->where('role_type', $role)->where('employee_id', $me->id)->exists(),
+            403,
+            'This case is not allocated to you.'
+        );
+        $myType = $role;
+
+        $data = $request->validate([
+            'ptp_master_id' => ['required', Rule::exists('ptp_masters', 'id')->whereIn('type', $this->ptpTypes($role))],
+            'remarks' => ['nullable', 'string', 'max:1000'],
+            'promise_date' => ['nullable', 'date', 'after_or_equal:today'],
+            'promise_amount' => ['nullable', 'numeric', 'min:1'],
+            'next_due_date' => ['nullable', 'date', 'after_or_equal:today'],
+        ]);
+
+        $ptp = PtpMaster::findOrFail($data['ptp_master_id']);
+        $outcome = PtpMaster::outcomeFor($ptp->sub_code);
+        if ($outcome === 'promise_to_pay' && (empty($data['promise_date']) || empty($data['promise_amount']))) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'promise_date' => 'Promise date is required for a PTP code.', 'promise_amount' => 'Promise amount is required for a PTP code.']);
+        }
+
+        $employeeId = ($myType === $role ? $me?->id : null)
+            ?? $case->currentAllocations()->where('role_type', $role)->value('employee_id');
+
+        $case->followUps()->create([
+            'employee_id' => $employeeId,
+            'due_date' => today(),
+            'mode' => $role === 'FOS' ? 'visit' : 'call',
+            'status' => 'completed',
+            'outcome' => $outcome,
+            'ptp_master_id' => $ptp->id,
+            'ptp_sub_code' => $ptp->sub_code,
+            'remarks' => $data['remarks'] ?? null,
+            'promise_date' => $outcome === 'promise_to_pay' ? $data['promise_date'] : null,
+            'promise_amount' => $outcome === 'promise_to_pay' ? $data['promise_amount'] : null,
+            'completed_at' => now(),
+            'created_by' => $request->user()->id,
+        ]);
+
+        $updates = ['last_follow_up_on' => today()];
+        if ($case->isActive() && $case->status !== 'partially_paid') {
+            $updates['status'] = $outcome === 'promise_to_pay' ? 'promised' : 'in_progress';
+        }
+        $case->update($updates);
+
+        if (! empty($data['next_due_date'])) {
+            $case->followUps()->create([
+                'employee_id' => $employeeId, 'due_date' => $data['next_due_date'],
+                'mode' => $role === 'FOS' ? 'visit' : 'call', 'status' => 'pending', 'created_by' => $request->user()->id,
+            ]);
+        }
+
+        return back()->with('success', 'Feedback saved.');
+    }
+
+    /** TCO or FOS: the assigned employee's office type, else the logged-in employee's; null (admin) = all codes. */
+    private function followUpRole(FollowUp $followUp): ?string
+    {
+        $employee = $followUp->employee ?? Employee::where('user_id', auth()->id())->first();
+        $type = strtoupper((string) $employee?->officeDetails?->employee_type);
+
+        return isset(PtpMaster::TYPES_BY_ROLE[$type]) ? $type : null;
+    }
+
+    private function ptpTypes(?string $role): array
+    {
+        return PtpMaster::TYPES_BY_ROLE[$role] ?? array_merge(...array_values(PtpMaster::TYPES_BY_ROLE));
     }
 
     public function cancel(FollowUp $followUp)
@@ -156,11 +254,12 @@ class FollowUpController extends Controller implements HasMiddleware
             ->when($from, fn ($q) => $q->whereRaw("{$day} BETWEEN ? AND ?", [$from, $to ?: $from]))
             ->when($request->filled('employee_id'), fn ($q) => $q->where('employee_id', $request->employee_id))
             ->when(array_key_exists((string) $request->input('mode'), self::FEEDBACK_MODES), fn ($q) => $q->where('mode', $request->input('mode')))
-            ->when($request->filled('action_code'), fn ($q) => $q->where('outcome', array_search($request->action_code, self::ACTION_CODES, true) ?: '-'))
+            ->when($request->filled('action_code'), fn ($q) => $q->where(fn ($w) => $w->where('ptp_sub_code', $request->action_code)
+                ->orWhere(fn ($o) => $o->whereNull('ptp_sub_code')->where('outcome', array_search($request->action_code, self::ACTION_CODES, true) ?: '-'))))
             ->when($request->filled('finance_name'), fn ($q) => $q->whereHas('case', fn ($c) => $c->where('finance_name', $request->finance_name)))
             ->when($request->filled('product'), fn ($q) => $q->whereHas('case', fn ($c) => $c->where('product', $request->product)))
             ->when($request->filled('loan_no'), fn ($q) => $q->whereHas('case', fn ($c) => $c->where('loan_account_no', trim($request->loan_no))))
-            ->with(['case.agency', 'case.currentFos.employee', 'employee'])
+            ->with(['case.agency', 'case.currentFos.employee', 'employee', 'ptpMaster'])
             ->orderByRaw("{$day}")->orderBy('id');
     }
 
@@ -208,7 +307,7 @@ class FollowUpController extends Controller implements HasMiddleware
                 'Visit Date' => $f->status === 'completed' ? $date($this->feedbackDay($f)) : null,
                 'Person Contacted' => $person,
                 'Contact Place' => null, // not recorded anywhere yet
-                'Action Code' => self::ACTION_CODES[$f->outcome] ?? null,
+                'Action Code' => $f->ptp_sub_code ?: (self::ACTION_CODES[$f->outcome] ?? null),
                 'Remark' => trim($note) ?: null,
                 'Followup Date' => $date($nextDay),
                 'Action Amount' => $f->promise_amount,

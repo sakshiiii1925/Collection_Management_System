@@ -155,6 +155,12 @@ class CollectionCase extends Model
         return $this->hasMany(FollowUp::class, 'case_id');
     }
 
+    /** Most recent recorded feedback (completed follow-up) on this case. */
+    public function latestFeedback(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(FollowUp::class, 'case_id')->ofMany(['id' => 'max'], fn ($q) => $q->where('status', 'completed'));
+    }
+
     public function receipts(): HasMany
     {
         return $this->hasMany(CollectionReceipt::class, 'case_id');

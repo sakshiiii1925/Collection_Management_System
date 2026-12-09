@@ -84,6 +84,8 @@ class RolePermissionSeeder extends Seeder
 
             'Branch Manager' => [
                 'dashboard.view',
+                'tco.view',
+                'fos.view',
                 'employees.view',
                 'employees.create',
                 'employees.edit',
@@ -108,6 +110,7 @@ class RolePermissionSeeder extends Seeder
 
             'Product Manager' => [
                 'dashboard.view',
+                'tco.view',
                 'fos.view',
                 'followups.view',
                 'cases.view',
@@ -129,6 +132,7 @@ class RolePermissionSeeder extends Seeder
                 'allocations.assign',
                 'collections.view',
                 'tco.view',
+                'fos.view',
                 'tco.assign',
                 'tco.update',
                 'tco.export',

@@ -85,10 +85,26 @@ class CollectionCaseController extends Controller implements HasMiddleware
             'receipts' => fn ($q) => $q->with('collector')->latest('id'),
         ]);
 
+        // Customer Response box: only the allocated TCO / FOS can add; everyone else who can open the case just reads it.
+        // Everyone who can open the case (CollectionCase::visibleTo) can read the responses.
+        $user = auth()->user();
+        $me = \App\Models\Employee::with('officeDetails')->where('user_id', $user->id)->first();
+        $myType = strtoupper((string) $me?->officeDetails?->employee_type);
+        $responseRole = isset(\App\Models\PtpMaster::TYPES_BY_ROLE[$myType]) ? $myType : null;
+        // only the TCO / FOS this case is allocated to can add a response; everyone else sees the history only
+        $canRespond = $case->isActive() && \App\Models\FollowUp::responderRole($user) === $responseRole && $responseRole !== null
+            && $case->currentAllocations()->where('role_type', $responseRole)->where('employee_id', $me?->id ?? 0)->exists();
+
         return view('cases.show', [
             'case' => $case,
             'collected' => $case->verifiedCollected(),
             'balance' => $case->balance(),
+            'canRespond' => $canRespond,
+            'responseRole' => $responseRole,
+            'ptpOptions' => $canRespond ? \App\Models\PtpMaster::optionsFor($responseRole) : collect(),
+            'responses' => $case->followUps()->where('status', 'completed')->whereNotNull('ptp_master_id')
+                ->with(['ptpMaster', 'employee:id,name_as_per_aadhaar'])
+                ->orderByDesc('completed_at')->orderByDesc('id')->get(),
         ]);
     }
 

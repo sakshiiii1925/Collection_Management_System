@@ -8,6 +8,20 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class FollowUp extends Model
 {
+    /**
+     * Only the allocated TCO (calls) or FOS (visits) may add a customer response. Returns the user's role ('TCO' / 'FOS'),
+     * or null for everybody else (managers, team leaders, admins ... they can only view responses).
+     */
+    public static function responderRole(?\App\Models\User $user): ?string
+    {
+        if (! $user || ! $user->can('followups.create')) {
+            return null;
+        }
+        $type = strtoupper((string) Employee::with('officeDetails')->where('user_id', $user->id)->first()?->officeDetails?->employee_type);
+
+        return isset(PtpMaster::TYPES_BY_ROLE[$type]) ? $type : null;
+    }
+
     public const MODES = ['call' => 'Phone Call', 'visit' => 'Field Visit', 'sms' => 'SMS', 'whatsapp' => 'WhatsApp'];
 
     public const OUTCOMES = [
@@ -21,7 +35,7 @@ class FollowUp extends Model
     ];
 
     protected $fillable = [
-        'case_id', 'employee_id', 'due_date', 'mode', 'status', 'outcome', 'remarks',
+        'case_id', 'employee_id', 'due_date', 'mode', 'status', 'outcome', 'ptp_master_id', 'ptp_sub_code', 'remarks',
         'promise_date', 'promise_amount', 'completed_at', 'created_by',
     ];
 
@@ -43,6 +57,21 @@ class FollowUp extends Model
     public function employee(): BelongsTo
     {
         return $this->belongsTo(Employee::class);
+    }
+
+    public function ptpMaster(): BelongsTo
+    {
+        return $this->belongsTo(PtpMaster::class);
+    }
+
+    /** Result shown to people: the PTP Master code and remark when recorded that way, else the old outcome label. */
+    public function resultLabel(): string
+    {
+        if ($this->ptpMaster) {
+            return $this->ptpMaster->label();
+        }
+
+        return $this->ptp_sub_code ?: (self::OUTCOMES[$this->outcome] ?? '');
     }
 
     public function creator(): BelongsTo
