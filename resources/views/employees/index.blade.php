@@ -12,6 +12,9 @@
             </div>
 
             <div class="d-flex gap-2">
+                @can('employees.view')
+                    @include('partials.download-button', ['url' => route('employees.index')])
+                @endcan
                 @can('fos.view')
                 <a href="{{ route('fos-mapping.index') }}" class="btn btn-outline-primary">
                     <i class="bi bi-diagram-3 me-1"></i> FOS Mapping

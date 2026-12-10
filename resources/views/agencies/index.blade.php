@@ -11,11 +11,14 @@
             <h4 class="fw-bold mb-1">Agencies</h4>
             <p class="text-muted mb-0">Manage collection agencies</p>
         </div>
-        @can('agencies.create')
-            <a href="{{ route('agencies.create') }}" class="btn btn-primary">
-                <i class="bi bi-plus-lg me-1"></i> Add Agency
-            </a>
-        @endcan
+        <div class="d-flex gap-2">
+            @include('partials.download-button', ['url' => route('agencies.index')])
+            @can('agencies.create')
+                <a href="{{ route('agencies.create') }}" class="btn btn-primary">
+                    <i class="bi bi-plus-lg me-1"></i> Add Agency
+                </a>
+            @endcan
+        </div>
     </div>
 
     @include('partials.agency-tabs')

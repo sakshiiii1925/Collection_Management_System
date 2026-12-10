@@ -63,8 +63,29 @@ class CustomerResponseController extends Controller
                 'followUps' => fn ($f) => $f->where('status', 'completed')->whereIn('mode', $modes)
                     ->with(['ptpMaster', 'employee:id,name_as_per_aadhaar'])->orderByDesc('completed_at')->orderByDesc('id'),
             ])
-            ->orderByDesc('dpd')->orderByDesc('outstanding_amount')
-            ->paginate(20)->withQueryString();
+            ->orderByDesc('dpd')->orderByDesc('outstanding_amount');
+
+        if (\App\Support\TableExport::wants($request)) {
+            return \App\Support\TableExport::send($request, strtoupper($type) . '_Customer_Response',
+                ['Case No', 'Customer', 'Loan A/C No', 'Finance', 'Product', 'Bucket', 'DPD', 'EMI', 'Total Due', 'Mobile', 'Alternate Mobile', 'Address', 'City', 'Pincode',
+                 $role, 'Allocated On', 'Responses', 'Latest Response Date', 'Latest Code', 'Latest Remarks', 'Promise Date', 'Promise Amount'],
+                $list->reorder()->orderBy('collection_cases.id'),
+                function ($c) {
+                    $last = $c->followUps->first();
+                    $alloc = $c->currentAllocations->first();
+
+                    return [
+                        $c->case_no, $c->customer_name, $c->loan_account_no, $c->finance_name, $c->product, $c->bucket, (int) $c->dpd,
+                        (float) $c->emi_amount, (float) $c->outstanding_amount, $c->mobile, $c->alternate_mobile, $c->address, $c->city, $c->pincode,
+                        $alloc?->employee?->name_as_per_aadhaar, $alloc?->allocated_at?->format('Y-m-d'), $c->followUps->count(),
+                        $last ? ($last->completed_at ?? $last->due_date)?->format('Y-m-d') : null, $last?->ptp_sub_code,
+                        $last ? trim(($last->ptpMaster?->remarks ?? '') . ($last->remarks ? ' · ' . $last->remarks : '')) : null,
+                        $last?->promise_date?->format('Y-m-d'), $last?->promise_amount !== null ? (float) $last->promise_amount : null,
+                    ];
+                });
+        }
+
+        $list = $list->paginate(20)->withQueryString();
 
         $withResponse = (clone $base)->whereHas('followUps', fn ($f) => $f->where('status', 'completed')->whereIn('mode', $modes))->count();
         $total = (clone $base)->count();

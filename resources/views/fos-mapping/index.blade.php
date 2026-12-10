@@ -10,7 +10,7 @@
             <p class="text-muted mb-0">Employee Master &rsaquo; assign each FOS a finance, manager, team leader, product manager and telecaller</p>
         </div>
         <div class="d-flex gap-2 align-items-center">
-            <a href="{{ route('employees.index') }}" class="btn btn-light border btn-sm"><i class="bi bi-arrow-left me-1"></i>Employees</a>
+            <span class="d-inline-flex gap-2">@include('partials.download-button', ['url' => route('fos-mapping.index'), 'size' => 'btn-sm'])<a href="{{ route('employees.index') }}" class="btn btn-light border btn-sm"><i class="bi bi-arrow-left me-1"></i>Employees</a></span>
             <span class="badge bg-light text-dark border fs-6 fw-normal">Total FOS: <strong>{{ $total }}</strong></span>
             <span class="badge bg-warning-subtle text-warning fs-6 fw-normal">Incomplete mapping: <strong>{{ $unmapped }}</strong></span>
         </div>

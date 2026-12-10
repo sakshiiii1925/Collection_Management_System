@@ -32,9 +32,15 @@ class AgencyController extends Controller implements HasMiddleware
                     ->orWhere('city', 'like', $term));
             })
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status))
-            ->orderBy('name')
-            ->paginate(15)
-            ->withQueryString();
+            ->orderBy('name');
+
+        if (\App\Support\TableExport::wants($request)) {
+            return \App\Support\TableExport::send($request, 'Agencies',
+                ['Code', 'Agency', 'Owner', 'Mobile', 'City', 'Branches', 'Status'], $agencies,
+                fn ($a) => [$a->code, $a->name, $a->owner_name, $a->mobile, $a->city, (int) $a->branches_count, ucfirst((string) $a->status)]);
+        }
+
+        $agencies = $agencies->paginate(15)->withQueryString();
 
         return view('agencies.index', compact('agencies'));
     }

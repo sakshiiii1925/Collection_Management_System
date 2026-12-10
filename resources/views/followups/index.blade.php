@@ -5,9 +5,12 @@
 
 @section('content')
 <div class="container-fluid">
-    <div class="mb-4">
-        <h4 class="fw-bold mb-1">Follow-ups</h4>
-        <p class="text-muted mb-0">Calls and visits that are due, upcoming or done</p>
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+        <div>
+            <h4 class="fw-bold mb-1">Follow-ups</h4>
+            <p class="text-muted mb-0">Calls and visits that are due, upcoming or done</p>
+        </div>
+        @include('partials.download-button', ['url' => route('follow-ups.index'), 'label' => 'Download this tab'])
     </div>
 
     @include('partials.flash')

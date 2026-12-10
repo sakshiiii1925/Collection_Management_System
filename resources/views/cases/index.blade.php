@@ -11,6 +11,7 @@
             <p class="text-muted mb-0">Loan accounts to be recovered</p>
         </div>
         <div class="d-flex gap-2">
+            @include('partials.download-button', ['url' => route('cases.index')])
             @can('cases.import')
                 <a href="{{ route('cases.import') }}" class="btn btn-light border"><i class="bi bi-upload me-1"></i> Import CSV</a>
             @endcan

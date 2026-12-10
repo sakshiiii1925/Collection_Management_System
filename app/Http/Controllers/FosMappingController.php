@@ -28,9 +28,20 @@ class FosMappingController extends Controller
                 $t = '%' . trim($request->search) . '%';
                 $q->where(fn ($w) => $w->where('name_as_per_aadhaar', 'like', $t)->orWhere('employee_id', 'like', $t));
             })
-            ->orderBy('name_as_per_aadhaar')
-            ->paginate(20)
-            ->withQueryString();
+            ->orderBy('name_as_per_aadhaar');
+
+        if (\App\Support\TableExport::wants($request)) {
+            return \App\Support\TableExport::send($request, 'FOS_Mapping',
+                ['FOS ID', 'FOS', 'Branch', 'Area', 'Finance', 'Product', 'Manager', 'Team Leader', 'Product Manager', 'Telecaller (TCO)'],
+                $fos->reorder()->orderBy('employees.id'),
+                fn ($e) => [
+                    $e->employee_id, $e->name_as_per_aadhaar, $e->officeDetails?->branch_name, $e->officeDetails?->area_name,
+                    $e->officeDetails?->finance_name, implode(', ', $e->product_list), $e->officeDetails?->manager_name,
+                    $e->officeDetails?->team_leader_name, $e->officeDetails?->product_manager_name, $e->officeDetails?->telecaller_name,
+                ]);
+        }
+
+        $fos = $fos->paginate(20)->withQueryString();
 
         $distinct = fn (string $col) => EmployeeOfficeDetail::where('employee_type', 'FOS')
             ->whereNotNull($col)->where($col, '!=', '')->distinct()->orderBy($col)->pluck($col);

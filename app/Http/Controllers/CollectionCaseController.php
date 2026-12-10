@@ -47,9 +47,21 @@ class CollectionCaseController extends Controller implements HasMiddleware
             ->when($request->filled('branch_id'), fn ($q) => $q->where('branch_id', $request->branch_id))
             ->when($request->allocation === 'unallocated', fn ($q) => $q->unallocated())
             ->when($request->allocation === 'allocated', fn ($q) => $q->whereHas('currentAllocations'))
-            ->latest('id')
-            ->paginate(15)
-            ->withQueryString();
+            ->latest('id');
+
+        if (\App\Support\TableExport::wants($request)) {
+            return \App\Support\TableExport::send($request, 'Cases',
+                ['Case No', 'Customer', 'Mobile', 'Loan A/C No', 'Finance', 'Product', 'Total Due Amount', 'Collected (verified)', 'Balance', 'DPD', 'Bucket', 'Branch', 'City', 'FOS', 'TCO', 'Status'],
+                $cases->reorder()->orderBy('collection_cases.id'),
+                fn ($c) => [
+                    $c->case_no, $c->customer_name, $c->mobile, $c->loan_account_no, $c->finance_name, $c->product,
+                    (float) $c->outstanding_amount, (float) $c->verified_total, max(0, (float) $c->outstanding_amount - (float) $c->verified_total),
+                    (int) $c->dpd, $c->bucket, $c->branch?->name, $c->city,
+                    $c->currentFos?->employee?->name_as_per_aadhaar, $c->currentTco?->employee?->name_as_per_aadhaar, ucfirst((string) $c->status),
+                ]);
+        }
+
+        $cases = $cases->paginate(15)->withQueryString();
 
         return view('cases.index', [
             'cases' => $cases,

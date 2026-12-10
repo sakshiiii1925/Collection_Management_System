@@ -52,9 +52,22 @@ class FollowUpController extends Controller implements HasMiddleware
             ->when($tab === 'today', fn ($q) => $q->dueToday())
             ->when($tab === 'upcoming', fn ($q) => $q->pending()->whereDate('due_date', '>', today())->orderBy('due_date'))
             ->when($tab === 'completed', fn ($q) => $q->where('status', 'completed')->latest('completed_at'))
-            ->when($tab === 'all', fn ($q) => $q->latest('due_date'))
-            ->paginate(20)
-            ->withQueryString();
+            ->when($tab === 'all', fn ($q) => $q->latest('due_date'));
+
+        if (\App\Support\TableExport::wants($request)) {
+            return \App\Support\TableExport::send($request, 'Followups_' . $tab,
+                ['Due Date', 'Case No', 'Customer', 'Loan A/C No', 'Finance', 'Bucket', 'DPD', 'Total Due', 'Mode', 'Mobile', 'Alternate Mobile', 'Address', 'City', 'Pincode', 'Assigned To', 'Status', 'Result Code', 'Result', 'Promise Date', 'Promise Amount', 'Remarks'],
+                $followUps->reorder()->orderBy('follow_ups.id'),
+                fn ($f) => [
+                    $f->due_date?->format('Y-m-d'), $f->case?->case_no, $f->case?->customer_name, $f->case?->loan_account_no, $f->case?->finance_name,
+                    $f->case?->bucket, (int) $f->case?->dpd, (float) $f->case?->outstanding_amount, FollowUp::MODES[$f->mode] ?? self::FEEDBACK_MODES[$f->mode] ?? $f->mode,
+                    $f->case?->mobile, $f->case?->alternate_mobile, $f->case?->address, $f->case?->city, $f->case?->pincode,
+                    $f->employee?->name_as_per_aadhaar, ucfirst((string) $f->status), $f->ptp_sub_code, $f->resultLabel(),
+                    $f->promise_date?->format('Y-m-d'), $f->promise_amount !== null ? (float) $f->promise_amount : null, $f->remarks,
+                ]);
+        }
+
+        $followUps = $followUps->paginate(20)->withQueryString();
 
         return view('followups.index', [
             'followUps' => $followUps,
@@ -110,7 +123,9 @@ class FollowUpController extends Controller implements HasMiddleware
             throw \Illuminate\Validation\ValidationException::withMessages(['promise_date' => 'Promise date is required for a PTP code.', 'promise_amount' => 'Promise amount is required for a PTP code.']);
         }
 
-        $followUp->update([
+        $paid = $data['outcome'] === 'paid' ? $this->validatedPaid($request, $followUp->case) : null;
+
+        \Illuminate\Support\Facades\DB::transaction(fn () => $followUp->update([
             'status' => 'completed',
             'outcome' => $data['outcome'],
             'ptp_master_id' => $ptp->id,
@@ -119,7 +134,7 @@ class FollowUpController extends Controller implements HasMiddleware
             'promise_date' => $data['outcome'] === 'promise_to_pay' ? $data['promise_date'] : null,
             'promise_amount' => $data['outcome'] === 'promise_to_pay' ? $data['promise_amount'] : null,
             'completed_at' => now(),
-        ]);
+        ]));
 
         $case = $followUp->case;
         $updates = ['last_follow_up_on' => today()];
@@ -127,6 +142,10 @@ class FollowUpController extends Controller implements HasMiddleware
             $updates['status'] = $data['outcome'] === 'promise_to_pay' ? 'promised' : 'in_progress';
         }
         $case->update($updates);
+
+        if ($paid) {
+            $this->createPaidReceipt($paid, $case, $followUp->employee_id ?? $this->currentEmployeeId(), $request->user()->id, $followUp);
+        }
 
         if (! empty($data['next_due_date'])) {
             $case->followUps()->create([
@@ -138,7 +157,7 @@ class FollowUpController extends Controller implements HasMiddleware
             ]);
         }
 
-        return back()->with('success', 'Follow-up recorded.');
+        return back()->with('success', $paid ? 'Follow-up recorded. The payment is now in Collections, waiting for approval.' : 'Follow-up recorded.');
     }
 
     /** Allocation-wise feedback: record a call / visit result straight on an allocated case (no scheduled follow-up needed). */
@@ -174,8 +193,10 @@ class FollowUpController extends Controller implements HasMiddleware
 
         $employeeId = ($myType === $role ? $me?->id : null)
             ?? $case->currentAllocations()->where('role_type', $role)->value('employee_id');
+        $paid = $outcome === 'paid' ? $this->validatedPaid($request, $case) : null;
 
-        $case->followUps()->create([
+        \Illuminate\Support\Facades\DB::transaction(function () use ($case, $employeeId, $role, $outcome, $ptp, $data, $request, $paid) {
+        $followUp = $case->followUps()->create([
             'employee_id' => $employeeId,
             'due_date' => today(),
             'mode' => $role === 'FOS' ? 'visit' : 'call',
@@ -196,14 +217,58 @@ class FollowUpController extends Controller implements HasMiddleware
         }
         $case->update($updates);
 
+        if ($paid) {
+            $this->createPaidReceipt($paid, $case, $employeeId, $request->user()->id, $followUp);
+        }
+
         if (! empty($data['next_due_date'])) {
             $case->followUps()->create([
                 'employee_id' => $employeeId, 'due_date' => $data['next_due_date'],
                 'mode' => $role === 'FOS' ? 'visit' : 'call', 'status' => 'pending', 'created_by' => $request->user()->id,
             ]);
         }
+        });
 
-        return back()->with('success', 'Feedback saved.');
+        return back()->with('success', $paid ? 'Feedback saved. The payment is now in Collections, waiting for approval.' : 'Feedback saved.');
+    }
+
+    /** A PAID code needs the money details; checked before anything is saved. Same balance rule as Collections > Add Receipt. */
+    private function validatedPaid(Request $request, CollectionCase $case): array
+    {
+        $paid = $request->validate([
+            'paid_amount' => ['required', 'numeric', 'gt:0', 'max:999999999999'],
+            'paid_mode' => ['required', Rule::in(array_keys(\App\Models\CollectionReceipt::MODES))],
+            'paid_reference' => ['nullable', 'required_unless:paid_mode,cash', 'string', 'max:80'],
+        ], [
+            'paid_amount.required' => 'Enter the paid amount for a PAID code.',
+            'paid_reference.required_unless' => 'A reference / cheque / UTR number is required for non-cash payments.',
+        ]);
+
+        $open = $case->balance() - (float) $case->receipts()->where('status', 'pending')->sum('amount');
+        if ((float) $paid['paid_amount'] > $open + 0.001) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'paid_amount' => 'Amount exceeds the remaining balance of ₹' . number_format(max($open, 0), 2) . ' (including receipts awaiting verification).',
+            ]);
+        }
+
+        return $paid;
+    }
+
+    /** The PAID result becomes a pending collection receipt, so it shows in Collections for the manager to verify. */
+    private function createPaidReceipt(array $paid, CollectionCase $case, ?int $employeeId, int $userId, FollowUp $followUp): void
+    {
+        \App\Models\CollectionReceipt::create([
+            'receipt_no' => \App\Models\CollectionReceipt::nextNumber(),
+            'case_id' => $case->id,
+            'collected_by' => $employeeId,
+            'amount' => $paid['paid_amount'],
+            'mode' => $paid['paid_mode'],
+            'reference_no' => $paid['paid_reference'] ?? null,
+            'collected_on' => today(),
+            'status' => 'pending',
+            'remarks' => \Illuminate\Support\Str::limit(trim('Via PTP ' . $followUp->ptp_sub_code . ($followUp->remarks ? ' - ' . $followUp->remarks : '')), 250, ''),
+            'created_by' => $userId,
+        ]);
     }
 
     /** TCO or FOS: the assigned employee's office type, else the logged-in employee's; null (admin) = all codes. */

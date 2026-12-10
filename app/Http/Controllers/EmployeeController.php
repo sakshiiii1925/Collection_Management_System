@@ -48,6 +48,17 @@ class EmployeeController extends Controller implements HasMiddleware
             $query->where('employee_status', $request->status);
         }
 
+        if (\App\Support\TableExport::wants($request)) {
+            return \App\Support\TableExport::send($request, 'Employees',
+                ['Employee ID', 'Employee Name', 'Mobile', 'Area', 'Designation', 'Joining Date', 'Status', 'Login Role'],
+                $query->reorder()->orderBy('employees.id'),
+                fn ($e) => [
+                    $e->employee_id, $e->name_as_per_aadhaar, $e->primary_mobile, $e->officeDetails?->area_name,
+                    $e->designation, $e->date_of_joining ? \Carbon\Carbon::parse($e->date_of_joining)->format('Y-m-d') : null,
+                    $e->employee_status, $e->user?->roles?->pluck('name')->implode(', '),
+                ]);
+        }
+
         $employees = $query
             ->latest()
             ->paginate(15)

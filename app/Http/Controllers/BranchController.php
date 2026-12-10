@@ -34,9 +34,15 @@ class BranchController extends Controller implements HasMiddleware
             })
             ->when($request->filled('agency_id'), fn ($q) => $q->where('agency_id', $request->agency_id))
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status))
-            ->orderBy('name')
-            ->paginate(15)
-            ->withQueryString();
+            ->orderBy('name');
+
+        if (\App\Support\TableExport::wants($request)) {
+            return \App\Support\TableExport::send($request, 'Branches',
+                ['Code', 'Branch', 'Agency', 'Branch Manager', 'City', 'Status'], $branches,
+                fn ($b) => [$b->code, $b->name, $b->agency?->name, $b->manager?->name_as_per_aadhaar, $b->city, ucfirst((string) $b->status)]);
+        }
+
+        $branches = $branches->paginate(15)->withQueryString();
 
         $agencies = Agency::orderBy('name')->get(['id', 'name']);
 

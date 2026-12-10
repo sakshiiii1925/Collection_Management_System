@@ -6,9 +6,12 @@
 @section('content')
 @php $inr = fn ($v) => '₹' . number_format((float) $v, 2); @endphp
 <div class="container-fluid">
-    <div class="mb-4">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-4">
+    <div>
         <h4 class="fw-bold mb-1">{{ $showStaffFilter ? str_replace("My ", "", $cfg["title"]) : $cfg["title"] }}</h4>
         <p class="text-muted mb-0">{{ $showStaffFilter ? 'Allocated cases and what the customer said on each ' . $cfg['verb'] . ', case by case.' : 'Your allocated cases. After every ' . $cfg['verb'] . ', press Add response and pick the PTP Master code for what the customer said.' }}</p>
+    </div>
+    @include('partials.download-button', ['url' => route($type . '.responses')])
     </div>
 
     @include('partials.flash')
@@ -114,16 +117,17 @@
                             <input type="hidden" name="role" value="{{ $cfg['role'] }}">
                             <div class="col-md-5"><label class="form-label small mb-0">Customer response ({{ $cfg['verb'] }})</label>
                                 <select name="ptp_master_id" class="form-select form-select-sm" required
-                                        onchange="var o=this.options[this.selectedIndex];this.closest('form').querySelector('.ptp').classList.toggle('d-none', o.dataset.ptp !== '1')">
+                                        onchange="var o=this.options[this.selectedIndex];this.closest('form').querySelector('.ptp').classList.toggle('d-none', o.dataset.ptp !== '1');this.closest('form').querySelector('.paid').classList.toggle('d-none', o.dataset.paid !== '1')">
                                     <option value="">-- Select code --</option>
                                     @foreach($options as $code => $items)
-                                        <optgroup label="{{ $code }}">@foreach($items as $p)<option value="{{ $p->id }}" data-ptp="{{ \App\Models\PtpMaster::outcomeFor($p->sub_code) === 'promise_to_pay' ? 1 : 0 }}">{{ $p->sub_code }} - {{ $p->remarks }}</option>@endforeach</optgroup>
+                                        <optgroup label="{{ $code }}">@foreach($items as $p)<option value="{{ $p->id }}" data-ptp="{{ \App\Models\PtpMaster::outcomeFor($p->sub_code) === 'promise_to_pay' ? 1 : 0 }}" data-paid="{{ \App\Models\PtpMaster::outcomeFor($p->sub_code) === 'paid' ? 1 : 0 }}">{{ $p->sub_code }} - {{ $p->remarks }}</option>@endforeach</optgroup>
                                     @endforeach
                                 </select></div>
                             <div class="col-md-7 ptp d-none"><div class="row g-2">
                                 <div class="col-6"><label class="form-label small mb-0">Promise date</label><input type="date" name="promise_date" min="{{ date('Y-m-d') }}" class="form-control form-control-sm"></div>
                                 <div class="col-6"><label class="form-label small mb-0">Promise amount (₹)</label><input type="number" step="0.01" min="1" name="promise_amount" class="form-control form-control-sm"></div>
                             </div></div>
+                            @include('followups._paid-fields')
                             <div class="col-md-6"><label class="form-label small mb-0">What the customer said</label><input type="text" name="remarks" maxlength="1000" class="form-control form-control-sm"></div>
                             <div class="col-md-4"><label class="form-label small mb-0">Next follow-up (optional)</label><input type="date" name="next_due_date" min="{{ date('Y-m-d') }}" class="form-control form-control-sm"></div>
                             <div class="col-md-2 d-flex align-items-end"><button class="btn btn-sm btn-primary w-100">Save</button></div>
