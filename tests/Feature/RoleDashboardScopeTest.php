@@ -78,6 +78,12 @@ class RoleDashboardScopeTest extends TestCase
             CaseAllocation::create(['case_id' => $c->id, 'employee_id' => $f->id, 'role_type' => 'FOS', 'allocated_at' => now()]);
         }
 
+        // FOS-wise visits for the Product Manager dashboard
+        \App\Models\FollowUp::create(['case_id' => $c1->id, 'employee_id' => $mine->id, 'due_date' => today(), 'mode' => 'visit', 'status' => 'completed', 'completed_at' => now()]);
+        $this->actingAs($pm)->get(route('product-manager.dashboard'))->assertOk()
+            ->assertDontSee('Visits (today)')->assertDontSee('FOS-wise Collection, Month-wise');
+        $this->actingAs($pm)->get(route('fos.performance'))->assertOk()->assertSee('Mine Fos')->assertDontSee('Other Fos')->assertSee('Visits (today)');
+
         foreach ([$tl, $pm] as $u) {
             $this->assertSame(['C1'], CollectionCase::visibleTo($u)->pluck('case_no')->all());
             $this->actingAs($u)->get(route($u->dashboardRoute()))->assertOk()->assertSee('Mine Fos')->assertDontSee('Other Fos');

@@ -50,6 +50,10 @@
             ['Follow-ups Today', $stats['followToday'], $stats['followOverdue'] . ' overdue', 'bi-telephone-outbound', 'blue', $can('followups.view') ? route('follow-ups.index', ['tab' => $stats['followOverdue'] ? 'overdue' : 'today']) : null],
             ['Promises (PTP)', $stats['promisesOpen'], 'Cases marked promised', 'bi-hourglass-split', 'orange', null],
         ];
+        if ($isAdmin) {
+            // admin overview: no "Awaiting Verification" / "Promises (PTP)" cards
+            $kpis = array_values(array_filter($kpis, fn ($k) => ! in_array($k[0], ['Awaiting Verification', 'Promises (PTP)'], true)));
+        }
     @endphp
     @if(isset($stats['totalCalls']))
         @php
@@ -233,25 +237,61 @@
 </div>
 @endif
 
-@if($cfg['team'])
+@if($cfg['team'] === 'TCO')
 <div class="content-card mb-4">
     <h6 class="fw-bold mb-1">{{ $cfg['team'] === 'TCO' ? 'Tele Caller' : 'FOS' }} Performance</h6>
     <p class="text-muted small mb-3">Live cases, total due amount and verified collection this month</p>
     <div class="table-responsive"><table class="table align-middle mb-0">
-        <thead><tr><th>Name</th><th class="text-end">Active Cases</th><th class="text-end">Total Due Amount</th><th class="text-end">Collected (month)</th><th></th></tr></thead>
+        <thead><tr><th>Name</th><th class="text-end">Active Cases</th><th class="text-end">Total Due Amount</th>@if($cfg['team'] === 'FOS')<th class="text-end">Visits (today)</th><th class="text-end">Visits (month)</th><th class="text-end">Promises (month)</th>@endif<th class="text-end">Collected (today)</th><th class="text-end">Collected (month)</th><th></th></tr></thead>
         <tbody>
         @forelse($members as $m)
             <tr>
                 <td class="fw-semibold">{{ $m->employee->name_as_per_aadhaar }}<br><small class="text-muted fw-normal">{{ $m->employee->employee_id }}</small></td>
                 <td class="text-end">{{ $m->cases }}</td>
                 <td class="text-end">{{ $inr($m->outstanding) }}</td>
+                @if($cfg['team'] === 'FOS')<td class="text-end">{{ $m->visitsToday }}</td><td class="text-end">{{ $m->visitsMonth }}</td><td class="text-end">{{ $m->promises }}</td>@endif
+                <td class="text-end">{{ $inr($m->today) }}</td>
                 <td class="text-end">{{ $inr($m->collected) }}</td>
                 <td class="text-end">@can('allocations.view')<a class="btn btn-sm btn-light border" href="{{ route('allocations.index', ['allocation' => 'allocated', 'employee_id' => $m->employee->id]) }}">Cases</a>@endcan</td>
             </tr>
         @empty
-            <tr><td colspan="5" class="text-center text-muted py-4">No team members mapped yet. Map FOS to this person in FOS Mapping.</td></tr>
+            <tr><td colspan="9" class="text-center text-muted py-4">No team members mapped yet. Map FOS to this person in FOS Mapping.</td></tr>
         @endforelse
         </tbody>
+        @if($members->isNotEmpty())
+        <tfoot><tr class="fw-bold"><td>Total</td><td class="text-end">{{ $members->sum('cases') }}</td><td class="text-end">{{ $inr($members->sum('outstanding')) }}</td>@if($cfg['team'] === 'FOS')<td class="text-end">{{ $members->sum('visitsToday') }}</td><td class="text-end">{{ $members->sum('visitsMonth') }}</td><td class="text-end">{{ $members->sum('promises') }}</td>@endif<td class="text-end">{{ $inr($members->sum('today')) }}</td><td class="text-end">{{ $inr($members->sum('collected')) }}</td><td></td></tr></tfoot>
+        @endif
+    </table></div>
+</div>
+@endif
+
+@if($type === 'tco-manager')
+<div class="content-card mb-4">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div>
+            <h6 class="fw-bold mb-1">Daily Collection</h6>
+            <p class="text-muted small mb-0">Verified collection on tele caller cases, day by day</p>
+        </div>
+        <form method="GET" class="d-flex gap-2 align-items-center">
+            @if($person)<input type="hidden" name="employee_id" value="{{ $person->id }}">@endif
+            <input type="month" name="month" value="{{ $dailyMonth }}" max="{{ date('Y-m') }}" class="form-control form-control-sm" onchange="this.form.submit()">
+        </form>
+    </div>
+    <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+        <thead><tr><th>Date</th><th class="text-end">Receipts</th><th class="text-end">Cases</th><th class="text-end">Collection</th></tr></thead>
+        <tbody>
+        @forelse($dailyRows as $d)
+            <tr @if($d->day === date('Y-m-d')) class="table-success" @endif>
+                <td>{{ \Carbon\Carbon::parse($d->day)->format('d M Y, D') }}</td>
+                <td class="text-end">{{ $d->receipts }}</td><td class="text-end">{{ $d->cases }}</td><td class="text-end">{{ $inr($d->total) }}</td>
+            </tr>
+        @empty
+            <tr><td colspan="4" class="text-center text-muted py-4">No verified collection in this month.</td></tr>
+        @endforelse
+        </tbody>
+        @if($dailyRows->isNotEmpty())
+        <tfoot><tr class="fw-bold"><td>Total</td><td class="text-end">{{ $dailyRows->sum('receipts') }}</td><td class="text-end">{{ $dailyRows->sum('cases') }}</td><td class="text-end">{{ $inr($dailyRows->sum('total')) }}</td></tr></tfoot>
+        @endif
     </table></div>
 </div>
 @endif

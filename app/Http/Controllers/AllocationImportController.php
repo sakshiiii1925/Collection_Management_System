@@ -239,17 +239,6 @@ class AllocationImportController extends Controller implements HasMiddleware
         return response()->streamDownload(function () {
             $out = fopen('php://output', 'w');
             fputcsv($out, self::COLUMNS);
-            $sample = array_fill_keys(self::COLUMNS, '');
-            $sample = array_merge($sample, [
-                'Al Year' => '2025', 'Al Month' => '6', 'Al Date' => '08-06-2025', 'Loan No' => '1010210000123456',
-                'Customer Name' => 'AKSHAY NAMDEV RAMGUDE', 'Pos' => '21191', 'Bkt' => '1', 'Finance' => 'HDFC',
-                'Branch' => 'SATARA', 'Product' => 'CC', 'Allocation' => 'ALLOCATED', 'Case Status' => 'ROLLBACK',
-                'Fos Emp Id' => '1220', 'Agency Name' => 'OM CONSULTANT', 'Agency Id' => '1544800101',
-                'Agency Branch' => 'SATARA', 'Tl Emp Id' => '1104', 'Pm Emp Id' => '1129', 'Mgr Emp Id' => '1104',
-                'Tco Emp Id' => '1242', 'Created By' => 'BHUMIKA', 'Created Date' => '17-06-2025',
-                'Mad Amt' => '3358', 'Lbkt Amt' => '1060',
-            ]);
-            fputcsv($out, array_values($sample));
             fclose($out);
         }, 'allocation_upload_template.csv', ['Content-Type' => 'text/csv']);
     }
@@ -332,6 +321,18 @@ class AllocationImportController extends Controller implements HasMiddleware
         }
         $agencies = Agency::all();
         $employees = ['FOS' => $this->employeeMap('FOS'), 'TCO' => $this->employeeMap('TCO')];
+        // FOS Mapping: FOS code => the telecaller (TCO) mapped to that FOS, used when the file names no TCO
+        $mappedTco = [];
+        $tcoByName = [];
+        foreach ($employees['TCO'] as $t) {
+            $tcoByName[strtoupper(trim($t['name']))] = $t;
+        }
+        foreach (Employee::ofType(['FOS'])->with('officeDetails:id,employee_id,telecaller_name')->get(['id', 'employee_id']) as $f) {
+            $tn = strtoupper(trim((string) $f->officeDetails?->telecaller_name));
+            if ($tn !== '' && isset($tcoByName[$tn])) {
+                $mappedTco[$this->empCode($f->employee_id)] = $tcoByName[$tn];
+            }
+        }
         $everyone = [];
         foreach (Employee::get(['id', 'employee_id']) as $e) {
             $everyone[$this->empCode($e->employee_id)] = $e->id;
@@ -428,11 +429,22 @@ class AllocationImportController extends Controller implements HasMiddleware
             // Who gets the case: Emp Id column, or the "1897  NAME" style Fos Name / Tele Caller columns
             $targets = [];
             $names = ['FOS' => '-', 'TCO' => '-'];
+            $fosCode = null;
             foreach (['FOS' => ['fos_emp_id', 'fos_name'], 'TCO' => ['tco_emp_id', 'tele_caller']] as $type => $cols) {
                 $raw = ($r[$cols[0]] ?? '') !== '' ? $r[$cols[0]] : ($r[$cols[1]] ?? '');
                 $code = $this->empCode(preg_match('/^\s*(\d+)/', (string) $raw, $m) ? $m[1] : $raw);
+                if ($code === '' && $type === 'TCO' && isset($fosCode) && isset($mappedTco[$fosCode])) {
+                    // no TCO in the file: take the telecaller mapped to this FOS in FOS Mapping
+                    $targets['TCO'] = $mappedTco[$fosCode]['id'];
+                    $names['TCO'] = $mappedTco[$fosCode]['name'];
+
+                    continue;
+                }
                 if ($code === '') {
                     continue;
+                }
+                if ($type === 'FOS') {
+                    $fosCode = $code;
                 }
                 $emp = $employees[$type][$code] ?? null;
                 if (! $emp) {

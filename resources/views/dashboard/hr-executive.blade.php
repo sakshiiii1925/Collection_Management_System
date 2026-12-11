@@ -20,11 +20,16 @@
 </div>
 
 <div class="row g-3 mb-3">
-    @foreach([
-        ['Total Employees', $total, $active . ' active · ' . $inactive . ' inactive', 'bi-people', 'blue'],
-        ['Added This Month', $joinedThisMonth, 'New employee records', 'bi-person-plus', 'green'],
-        ['Login Created', $withLogin, ($total - $withLogin) . ' without login', 'bi-person-check', 'teal'],
-    ] as [$label, $value, $note, $icon, $color])
+    @php
+        $hrCards = [
+            ['Total Employees', $total, $active . ' active · ' . $inactive . ' inactive', 'bi-people', 'blue'],
+            ['Added This Month', $joinedThisMonth, 'New employee records', 'bi-person-plus', 'green'],
+        ];
+        if (! auth()->user()->hasRole('Super Admin')) {
+            $hrCards[] = ['Login Created', $withLogin, ($total - $withLogin) . ' without login', 'bi-person-check', 'teal'];
+        }
+    @endphp
+    @foreach($hrCards as [$label, $value, $note, $icon, $color])
         <div class="col-md-4">
             <div class="content-card">
                 <div class="d-flex justify-content-between">

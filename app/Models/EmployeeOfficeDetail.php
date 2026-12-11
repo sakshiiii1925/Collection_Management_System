@@ -62,10 +62,11 @@ class EmployeeOfficeDetail extends Model
             ->orderBy('name_as_per_aadhaar')->pluck('name_as_per_aadhaar')->filter()->values()->all();
     }
 
-    /** Names of employees whose login has the Product Manager role. */
+    /** Names of employees who are product managers (Product Manager role on their login, or designation Product Manager). */
     public static function productManagerNames(): array
     {
-        return Employee::whereHas('user.roles', fn ($q) => $q->where('name', 'Product Manager'))
+        return Employee::where(fn ($q) => $q->where('designation', 'Product Manager')
+                ->orWhereHas('user.roles', fn ($r) => $r->where('name', 'Product Manager')))
             ->orderBy('name_as_per_aadhaar')->pluck('name_as_per_aadhaar')->filter()->values()->all();
     }
 

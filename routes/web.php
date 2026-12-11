@@ -91,6 +91,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/employees/import', [EmployeeImportController::class, 'index'])->name('employees.import');
         Route::get('/employees/import/template', [EmployeeImportController::class, 'template'])->name('employees.import.template');
         Route::post('/employees/import', [EmployeeImportController::class, 'store'])->name('employees.import.store');
+        Route::delete('/employees/import', [EmployeeImportController::class, 'undo'])->name('employees.import.undo');
         Route::get('/employees/import/credentials', [EmployeeImportController::class, 'credentials'])->name('employees.import.credentials');
     });
 
@@ -175,6 +176,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/cases/{case}/follow-ups', [FollowUpController::class, 'store'])->name('follow-ups.store');
     // Customer Response (case-wise call / visit result, PTP Master codes): TCO = calls, FOS = visits
     Route::get('/tco/responses', \App\Http\Controllers\CustomerResponseController::class)->defaults('type', 'tco')->name('tco.responses');
+    Route::get('/fos/performance', [\App\Http\Controllers\RoleDashboardController::class, 'performance'])->name('fos.performance');
     Route::get('/fos/responses', \App\Http\Controllers\CustomerResponseController::class)->defaults('type', 'fos')->name('fos.responses');
     Route::post('/cases/{case}/follow-ups/feedback', [FollowUpController::class, 'addFeedback'])->name('follow-ups.feedback.store');
     Route::put('/follow-ups/{followUp}/complete', [FollowUpController::class, 'complete'])->name('follow-ups.complete');

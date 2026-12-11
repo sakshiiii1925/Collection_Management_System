@@ -130,9 +130,31 @@ class RoleDashboardController extends Controller
             'workList' => $workList,
             'feedbackCases' => $feedbackCases,
             'ptpSummary' => $ptpSummary,
-            'members' => $cfg['team'] ? $this->memberStats($type, $person, $everything, $nobody, $monthStart) : collect(),
+            'members' => $cfg['team'] === 'TCO' ? $this->memberStats($type, $person, $everything, $nobody, $monthStart) : collect(),
+            'dailyRows' => $type === 'tco-manager' ? $this->dailyCollection($caseIds, $request->query('month')) : collect(),
+            'dailyMonth' => $type === 'tco-manager' ? $this->monthStart($request->query('month'))->format('Y-m') : null,
             'branchRows' => $type === 'branch-manager' ? $this->branchStats($person, $everything, $nobody, $monthStart) : collect(),
             'pickList' => $isAdmin ? $this->pickList($type) : collect(),
+        ]);
+    }
+
+    /** Sidebar "FOS Management" > FOS Performance: FOS-wise visits and collection (Team Leader / Product Manager: their FOS; everyone else: all FOS). */
+    public function performance(Request $request)
+    {
+        $user = $request->user();
+        abort_unless($user->can('fos.view') && ! $user->hasRole('FOS'), 403);
+
+        $type = $user->hasRole('TEAM LEADER') ? 'team-leader' : 'product-manager';
+        $scoped = $user->hasAnyRole(['TEAM LEADER', 'Product Manager']) && ! $user->hasAnyRole(['Super Admin', 'Manager']);
+        $person = $scoped ? Employee::where('user_id', $user->id)->first() : null;
+        $everything = ! $scoped;
+        $nobody = $scoped && ! $person;
+        $monthStart = now()->startOfMonth()->toDateString();
+
+        return view('dashboard.fos-performance', [
+            'members' => $this->memberStats($type, $person, $everything, $nobody, $monthStart),
+            'fosMonthly' => $this->fosMonthlyCollection($type, $person, $everything, $nobody),
+            'everything' => $everything,
         ]);
     }
 
@@ -220,15 +242,81 @@ class RoleDashboardController extends Controller
                     ->whereIn('case_allocations.employee_id', $ids);
             })
             ->groupBy('case_allocations.employee_id')
-            ->selectRaw('case_allocations.employee_id, SUM(collection_receipts.amount) as total')
-            ->pluck('total', 'employee_id');
+            ->selectRaw('case_allocations.employee_id, SUM(collection_receipts.amount) as total, SUM(CASE WHEN DATE(collection_receipts.collected_on) = ? THEN collection_receipts.amount ELSE 0 END) as today_total', [today()->toDateString()])
+            ->get()->keyBy('employee_id');
+
+        // FOS: visits made (completed follow-ups of mode "visit") and promises (PTP) taken this month
+        $visits = collect();
+        if ($role === 'FOS') {
+            $visits = FollowUp::where('status', 'completed')->where('mode', 'visit')
+                ->whereIn('employee_id', $ids)->whereDate('completed_at', '>=', $monthStart)
+                ->groupBy('employee_id')
+                ->selectRaw('employee_id, COUNT(*) as month_visits, SUM(CASE WHEN DATE(completed_at) = ? THEN 1 ELSE 0 END) as today_visits, SUM(CASE WHEN promise_date IS NOT NULL THEN 1 ELSE 0 END) as promises', [today()->toDateString()])
+                ->get()->keyBy('employee_id');
+        }
 
         return $members->map(fn ($m) => (object) [
             'employee' => $m,
             'cases' => (int) ($work[$m->id]->cases ?? 0),
             'outstanding' => (float) ($work[$m->id]->outstanding ?? 0),
-            'collected' => (float) ($collected[$m->id] ?? 0),
+            'collected' => (float) ($collected[$m->id]->total ?? 0),
+            'today' => (float) ($collected[$m->id]->today_total ?? 0),
+            'visitsToday' => (int) ($visits[$m->id]->today_visits ?? 0),
+            'visitsMonth' => (int) ($visits[$m->id]->month_visits ?? 0),
+            'promises' => (int) ($visits[$m->id]->promises ?? 0),
         ])->sortByDesc('collected')->values();
+    }
+
+    /** Product Manager: verified collection per FOS for each of the last $n months (current month first). */
+    private function fosMonthlyCollection(string $type, ?Employee $person, bool $everything, bool $nobody, int $n = 6): array
+    {
+        $months = collect(range(0, $n - 1))->map(fn ($i) => now()->startOfMonth()->subMonths($i));
+        if ($nobody) {
+            return ['months' => $months, 'rows' => collect()];
+        }
+        $members = Employee::whereIn('id', $this->teamIds($type, $person, $everything))->get(['id', 'employee_id', 'name_as_per_aadhaar']);
+        $rows = CollectionReceipt::where('collection_receipts.status', 'verified')
+            ->whereDate('collection_receipts.collected_on', '>=', $months->last()->toDateString())
+            ->join('case_allocations', function ($j) use ($members) {
+                $j->on('case_allocations.case_id', '=', 'collection_receipts.case_id')
+                    ->whereNull('case_allocations.released_at')->where('case_allocations.role_type', 'FOS')
+                    ->whereIn('case_allocations.employee_id', $members->pluck('id'));
+            })
+            ->get(['case_allocations.employee_id as emp', 'collection_receipts.collected_on', 'collection_receipts.amount'])
+            ->groupBy('emp');
+
+        return ['months' => $months, 'rows' => $members->map(function ($m) use ($rows, $months) {
+            $mine = $rows->get($m->id, collect());
+
+            return (object) [
+                'employee' => $m,
+                'byMonth' => $months->mapWithKeys(fn ($mo) => [$mo->format('Y-m') => (float) $mine
+                    ->filter(fn ($r) => \Carbon\Carbon::parse($r->collected_on)->format('Y-m') === $mo->format('Y-m'))->sum('amount')]),
+            ];
+        })->values()];
+    }
+
+    private function monthStart(?string $month): \Carbon\Carbon
+    {
+        try {
+            return $month && preg_match('/^\d{4}-\d{2}$/', $month)
+                ? \Carbon\Carbon::createFromFormat('Y-m-d', $month.'-01')->startOfDay()
+                : now()->startOfMonth();
+        } catch (\Throwable) {
+            return now()->startOfMonth();
+        }
+    }
+
+    /** TCO Manager: verified collection on tele-caller cases, day by day for the chosen month. */
+    private function dailyCollection($caseIds, ?string $month)
+    {
+        $from = $this->monthStart($month);
+        $to = $from->copy()->endOfMonth();
+
+        return CollectionReceipt::verified()->whereIn('case_id', $caseIds)
+            ->whereBetween('collected_on', [$from->toDateString(), $to->toDateString()])
+            ->selectRaw('DATE(collected_on) as day, COUNT(*) as receipts, COUNT(DISTINCT case_id) as cases, SUM(amount) as total')
+            ->groupBy('day')->orderByDesc('day')->get();
     }
 
     private function branchStats(?Employee $person, bool $everything, bool $nobody, string $monthStart)

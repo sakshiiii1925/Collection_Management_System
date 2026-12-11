@@ -83,7 +83,10 @@ class CustomerResponseRolesTest extends TestCase
                 CollectionCase::whereIn('id', [$tcoCase->id, $fosCase->id])->update([$role === 'TEAM LEADER' ? 'team_leader_id' : 'product_manager_id' => $e->id]);
             }
 
-            {
+            if ($role === 'Product Manager') {
+                // Product Manager works with FOS only: the TCO list is closed to them
+                $this->actingAs($u)->get(route('tco.responses'))->assertForbidden();
+            } else {
                 $this->actingAs($u)->get(route('tco.responses'))->assertOk()->assertSee('Call Customer')->assertSee('told me tomorrow')->assertDontSee('Add response');
             }
             $this->actingAs($u)->get(route('fos.responses'))->assertOk()->assertDontSee('Add response');

@@ -43,6 +43,21 @@ class AllocationUploadTest extends TestCase
         return implode("\t", array_values($row));
     }
 
+    public function test_tco_comes_from_fos_mapping_when_file_has_none(): void
+    {
+        $this->setUpData();
+        EmployeeOfficeDetail::where('employee_id', Employee::where('employee_id', '1220')->value('id'))->update(['telecaller_name' => 'TCO 1242']);
+        $csv = implode("\t", AllocationImportController::COLUMNS) . "\n"
+            . $this->row(['Loan No' => '1010210000555555', 'Tco Emp Id' => '']) . "\n";
+
+        $this->post('/allocations/import/source', ['import_from' => 'file', 'file' => UploadedFile::fake()->createWithContent('a.csv', $csv)])
+            ->assertRedirect('/allocations/import/mapping');
+        $this->post('/allocations/import');
+
+        $case = CollectionCase::where('case_no', '1010210000555555')->first();
+        $this->assertEquals(1, CaseAllocation::where('case_id', $case->id)->where('role_type', 'TCO')->whereNull('released_at')->count());
+    }
+
     public function test_upload_in_bank_format(): void
     {
         $this->setUpData();

@@ -21,10 +21,10 @@ class CreateSuperAdmin extends Command
 
         $name = trim((string) $this->ask('Super Admin name'));
         $email = strtolower(trim((string) $this->ask('Super Admin email')));
-        $password = (string) $this->secret('Password (minimum 12 characters)');
+        $password = (string) $this->secret('Password (minimum 6 characters)');
         $confirmation = (string) $this->secret('Confirm password');
 
-        if ($name === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($password) < 12 || $password !== $confirmation) {
+        if ($name === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($password) < 6|| $password !== $confirmation) {
             $this->error('Invalid details. Enter a valid name/email and matching password of at least 12 characters.');
             return self::FAILURE;
         }

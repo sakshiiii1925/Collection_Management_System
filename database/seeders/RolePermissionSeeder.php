@@ -110,7 +110,6 @@ class RolePermissionSeeder extends Seeder
 
             'Product Manager' => [
                 'dashboard.view',
-                'tco.view',
                 'fos.view',
                 'followups.view',
                 'cases.view',

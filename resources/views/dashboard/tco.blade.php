@@ -4,60 +4,80 @@
 @section('title', 'TCO Dashboard')
 
 @section('content')
-<div class="container-fluid">
-
-    <div class="mb-4">
-        <h2 class="fw-bold">TCO Dashboard</h2>
-        <p class="text-muted">Manage customer calls, follow-ups, PTP commitments and collection activities.</p>
-    </div>
+<div class="mb-4">
+    <h2 class="page-title">TCO Dashboard</h2>
+    <p class="page-subtitle mb-0">Manage customer calls, follow-ups, PTP commitments and collection activities.</p>
+</div>
 
     {{-- Summary Cards --}}
     <div class="row g-3 mb-4">
 
-        <div class="col-md-3">
-            <div class="card shadow-sm border-0 h-100">
-                <div class="card-body">
-                    <p class="text-muted mb-1">Allocated Cases</p>
-                    <h3 class="fw-bold">—</h3>
+        <div class="col-xl-3 col-md-6">
+        <div class="content-card">
+            <div class="d-flex justify-content-between">
+                <div>
+                    <p class="text-muted mb-2">Allocated Cases</p>
+                    <h3 class="fw-bold mb-1">—</h3>
+                    <small class="text-muted">Cases allocated</small>
+                </div>
+                <div class="stat-icon blue">
+                    <i class="bi bi-briefcase"></i>
                 </div>
             </div>
         </div>
+    </div>
 
-        <div class="col-md-3">
-            <div class="card shadow-sm border-0 h-100">
-                <div class="card-body">
-                    <p class="text-muted mb-1">Today's Calls</p>
-                    <h3 class="fw-bold">—</h3>
+        <div class="col-xl-3 col-md-6">
+        <div class="content-card">
+            <div class="d-flex justify-content-between">
+                <div>
+                    <p class="text-muted mb-2">Today's Calls</p>
+                    <h3 class="fw-bold mb-1">—</h3>
+                    <small class="text-muted">Calls made today</small>
+                </div>
+                <div class="stat-icon teal">
+                    <i class="bi bi-telephone"></i>
                 </div>
             </div>
         </div>
+    </div>
 
-        <div class="col-md-3">
-            <div class="card shadow-sm border-0 h-100">
-                <div class="card-body">
-                    <p class="text-muted mb-1">Pending Follow-ups</p>
-                    <h3 class="fw-bold">—</h3>
+        <div class="col-xl-3 col-md-6">
+        <div class="content-card">
+            <div class="d-flex justify-content-between">
+                <div>
+                    <p class="text-muted mb-2">Pending Follow-ups</p>
+                    <h3 class="fw-bold mb-1">—</h3>
+                    <small class="text-muted">Follow-ups pending</small>
+                </div>
+                <div class="stat-icon orange">
+                    <i class="bi bi-telephone-forward"></i>
                 </div>
             </div>
         </div>
+    </div>
 
-        <div class="col-md-3">
-            <div class="card shadow-sm border-0 h-100">
-                <div class="card-body">
-                    <p class="text-muted mb-1">Today's Collection</p>
-                    <h3 class="fw-bold">₹ —</h3>
+        <div class="col-xl-3 col-md-6">
+        <div class="content-card">
+            <div class="d-flex justify-content-between">
+                <div>
+                    <p class="text-muted mb-2">Today's Collection</p>
+                    <h3 class="fw-bold mb-1">₹ —</h3>
+                    <small class="text-muted">Collected today</small>
+                </div>
+                <div class="stat-icon green">
+                    <i class="bi bi-cash-stack"></i>
                 </div>
             </div>
         </div>
+    </div>
 
     </div>
 
     {{-- Daily Calling Summary --}}
-    <div class="card shadow-sm border-0 mb-4">
-        <div class="card-header bg-white">
-            <h5 class="mb-0">Daily Calling Summary</h5>
-        </div>
-        <div class="card-body">
+    <div class="content-card mb-4">
+        <h6 class="fw-bold mb-3">Daily Calling Summary</h6>
+        <div>
             <p class="text-muted mb-0">
                 Total calls, connected calls, not connected calls and customer responses will appear here.
             </p>
@@ -65,12 +85,9 @@
     </div>
 
     {{-- Customer Activities --}}
-    <div class="card shadow-sm border-0 mb-4">
-        <div class="card-header bg-white">
-            <h5 class="mb-0">Customer Activities</h5>
-        </div>
-
-        <div class="card-body">
+    <div class="content-card mb-4">
+        <h6 class="fw-bold mb-3">Customer Activities</h6>
+        <div>
             <div class="row g-3">
 
                 <div class="col-md-3">
@@ -102,12 +119,9 @@
     </div>
 
     {{-- Collection Activities --}}
-    <div class="card shadow-sm border-0 mb-4">
-        <div class="card-header bg-white">
-            <h5 class="mb-0">Collection Activities</h5>
-        </div>
-
-        <div class="card-body">
+    <div class="content-card mb-4">
+        <h6 class="fw-bold mb-3">Collection Activities</h6>
+        <div>
             <div class="row g-3">
 
                 <div class="col-md-4">
@@ -133,16 +147,13 @@
     </div>
 
     {{-- Today's Follow-ups --}}
-    <div class="card shadow-sm border-0">
-        <div class="card-header bg-white">
-            <h5 class="mb-0">Today's Follow-ups</h5>
-        </div>
-        <div class="card-body">
+    <div class="content-card">
+        <h6 class="fw-bold mb-3">Today's Follow-ups</h6>
+        <div>
             <p class="text-muted mb-0">
                 Customer follow-up schedule and pending PTP commitments will appear here.
             </p>
         </div>
     </div>
 
-</div>
 @endsection

@@ -50,6 +50,16 @@
                 @if($summary['logins'] && session()->has('bulk_login_credentials'))
                     <a href="{{ route('employees.import.credentials') }}" class="btn btn-sm btn-dark mt-2">Download temporary passwords (one time only)</a>
                 @endif
+                @if($summary['created'] > 0 && session()->has('last_import'))
+                    @can('employees.import')
+                    <form action="{{ route('employees.import.undo') }}" method="POST" class="d-inline"
+                          onsubmit="return confirm('Permanently delete the {{ $summary['created'] }} employee(s) from this upload{{ $summary['logins'] ? ' and their ' . $summary['logins'] . ' login(s)' : '' }}? This cannot be undone.')">
+                        @csrf
+                        @method('DELETE')
+                        <button type="submit" class="btn btn-sm btn-outline-danger mt-2"><i class="bi bi-trash me-1"></i> Delete this upload</button>
+                    </form>
+                    @endcan
+                @endif
                 <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
             </div>
         @endif

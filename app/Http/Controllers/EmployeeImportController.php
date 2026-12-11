@@ -95,6 +95,7 @@ class EmployeeImportController extends Controller
         /** @var User $actor */
         $actor = $request->user();
         $created = 0; $loginCount = 0; $errors = []; $credentials = [];
+        $createdEmployeeIds = []; $createdUserIds = [];
         foreach ($rows as $offset => $row) {
             $line = $offset + 2;
             $v = fn (string $key) => trim((string) ($row[$key] ?? ''));
@@ -131,7 +132,7 @@ class EmployeeImportController extends Controller
             }
 
             try {
-                DB::transaction(function () use ($data, $employeeId, $name, $email, $createLogin, $role, &$credentials, &$loginCount) {
+                DB::transaction(function () use ($data, $employeeId, $name, $email, $createLogin, $role, &$credentials, &$loginCount, &$createdEmployeeIds, &$createdUserIds) {
                     $employee = Employee::create([
                         'employee_id' => $employeeId,
                         'name_as_per_aadhaar' => $name,
@@ -181,7 +182,9 @@ class EmployeeImportController extends Controller
                         $employee->save();
                         $credentials[] = ['employee_id' => $employeeId, 'name' => $name, 'email' => $email, 'role' => $role->name, 'temporary_password' => $password];
                         $loginCount++;
+                        $createdUserIds[] = $user->id;
                     }
+                    $createdEmployeeIds[] = $employee->id;
                 });
                 $created++;
             } catch (\Throwable $e) {
@@ -193,9 +196,37 @@ class EmployeeImportController extends Controller
         if ($credentials) {
             session(['bulk_login_credentials' => $credentials]);
         }
+        // Remember exactly what this upload created so it can be deleted again ("Delete this upload").
+        session(['last_import' => ['employee_ids' => $createdEmployeeIds, 'user_ids' => $createdUserIds]]);
         return redirect()->route('employees.index')->with('import_summary', [
             'created' => $created, 'logins' => $loginCount, 'errors' => $errors,
         ]);
+    }
+
+    /**
+     * Delete everything the most recent upload created: the employees (with their office, bank and
+     * other details) and any login accounts made during that upload. Rows from other uploads or
+     * added by hand are never touched. Deleted for good, so the same Emp Ids can be uploaded again.
+     */
+    public function undo(Request $request)
+    {
+        abort_unless(auth()->user()->can('employees.import'), 403);
+        $last = session()->pull('last_import');
+        if (!$last || empty($last['employee_ids'])) {
+            return redirect()->route('employees.index')->withErrors(['employee_file' => 'There is no recent upload to delete.']);
+        }
+
+        $deleted = 0; $logins = 0;
+        DB::transaction(function () use ($last, &$deleted, &$logins) {
+            $deleted = Employee::withTrashed()->whereIn('id', $last['employee_ids'])->get()->each->forceDelete()->count();
+            if (!empty($last['user_ids'])) {
+                // never remove the account of the person who is doing the delete
+                $logins = User::whereIn('id', $last['user_ids'])->where('id', '!=', auth()->id())->delete();
+            }
+        });
+        session()->forget('bulk_login_credentials');
+
+        return redirect()->route('employees.index')->with('success', "Upload deleted: {$deleted} employee(s)" . ($logins ? " and {$logins} login(s)" : '') . ' removed.');
     }
 
     /**

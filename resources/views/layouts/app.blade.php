@@ -159,13 +159,16 @@
                 @endif
 
                 @if(auth()->user()->can('fos.view'))
-                <a href="{{ route('fos.responses') }}" class="menu-item {{ request()->routeIs('fos.responses') ? 'active' : '' }}">
+                <a href="{{ route('fos.responses') }}" class="menu-item {{ request()->routeIs('fos.responses', 'fos.performance') ? 'active' : '' }}">
                     <i class="bi bi-geo-alt"></i>
                     <span>FOS Management</span>
                 </a>
-                @if(request()->routeIs('fos.responses'))
+                @if(request()->routeIs('fos.responses', 'fos.performance'))
                 <div class="menu-sub">
-                    <a href="{{ route('fos.responses') }}" class="active">Customer Response</a>
+                    <a href="{{ route('fos.responses') }}" class="{{ request()->routeIs('fos.responses') ? 'active' : '' }}">Customer Response</a>
+                    @if(! auth()->user()->hasRole('FOS'))
+                    <a href="{{ route('fos.performance') }}" class="{{ request()->routeIs('fos.performance') ? 'active' : '' }}">FOS Performance</a>
+                    @endif
                 </div>
                 @endif
                 @endif

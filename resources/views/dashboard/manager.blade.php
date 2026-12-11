@@ -20,8 +20,6 @@
     @php
         $cards = [
             ['Total Employees', $totalEmployees, $activeEmployees . ' active · ' . $inactiveEmployees . ' inactive', 'bi-people', 'blue'],
-            ['Login Created', $withLogin, $withoutLogin . ' without login', 'bi-person-check', 'teal'],
-            ['Documents Pending', $pendingDocs, 'Employees awaiting verification', 'bi-file-earmark-text', 'orange'],
             ['Agencies / Branches', $agencyCount . ' / ' . $branchCount, 'Registered in the system', 'bi-diagram-3', 'green'],
         ];
     @endphp
@@ -49,9 +47,7 @@
             ['Active Cases', $activeCases, $unallocatedCases . ' unallocated · ' . $totalCases . ' total', 'bi-briefcase', 'blue', auth()->user()->can('allocations.view') ? route('allocations.index', ['allocation' => 'all']) : null],
             ['Total Due Amount', $inr($totalOutstanding), 'On active cases', 'bi-exclamation-circle', 'orange', null],
             ['Collected This Month', $inr($monthCollected), 'Today ' . $inr($todayCollected) . ' · ' . $collectionEfficiency . '% recovered', 'bi-cash-stack', 'green', auth()->user()->can('collections.view') ? route('collections.index') : null],
-            ['Awaiting Verification', $pendingReceiptCount, $inr($pendingReceiptAmount) . ' in receipts', 'bi-patch-check', 'teal', auth()->user()->can('collections.view') ? route('collections.index', ['status' => 'pending']) : null],
             ['Follow-ups Today', $followUpsToday, $followUpsOverdue . ' overdue', 'bi-telephone-outbound', 'blue', auth()->user()->can('followups.view') ? route('follow-ups.index', ['tab' => $followUpsOverdue ? 'overdue' : 'today']) : null],
-            ['Promises Due', $promisesDue, 'Promise-to-pay date reached', 'bi-hourglass-split', 'orange', null],
             ['Allocated Cases', $allocatedCases, 'With an FOS / TCO', 'bi-folder2-open', 'teal', auth()->user()->can('allocations.view') ? route('allocations.index', ['allocation' => 'allocated']) : null],
             ['Needs Allocation', $unallocatedCases, 'Active cases with no owner', 'bi-person-exclamation', 'orange', auth()->user()->can('allocations.view') ? route('allocations.index') : null],
         ];
@@ -156,6 +152,7 @@
         </div>
     </div>
 
+    @unless($isAdminView)
     {{-- Quick actions (only what the manager is allowed to do) --}}
     <div class="col-xl-4">
         <div class="content-card h-100">
@@ -199,6 +196,7 @@
             @endcan
         </div>
     </div>
+    @endunless
 </div>
 
 {{-- Recent employees --}}
