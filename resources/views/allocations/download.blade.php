@@ -29,7 +29,7 @@
                 @endif
                 <div class="col-md-4"><label class="form-label">{{ $tcoOnly ? 'Bkt' : 'Bucket' }}</label>
                     <select name="bucket" class="form-select"><option value="">All</option>
-                        @foreach(\App\Models\CollectionCase::BUCKETS as $b)<option value="{{ $b }}" @selected(request('bucket') === $b)>Bucket {{ $b }}</option>@endforeach</select></div>
+                        @include('partials.bucket-options')</select></div>
                 @unless($tcoOnly)
                 <div class="col-md-4"><label class="form-label">Product Manager</label>
                     <select name="product_manager" class="form-select"><option value="">All</option>

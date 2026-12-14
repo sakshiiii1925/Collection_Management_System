@@ -26,7 +26,7 @@
                         @foreach($products as $o)<option value="{{ $o }}" @selected(request('product') === $o)>{{ $o }}</option>@endforeach</select></div>
                 <div class="col-md-2"><label class="form-label small mb-0">Bucket</label>
                     <select name="bucket" class="form-select"><option value="">All</option>
-                        @foreach(\App\Models\CollectionCase::BUCKETS as $b)<option value="{{ $b }}" @selected(request('bucket') === $b)>Bucket {{ $b }} ({{ \App\Models\CollectionCase::bucketRange($b) }})</option>@endforeach</select></div>
+                        @include('partials.bucket-options', ['withRange' => true])</select></div>
                 <div class="col-md-2"><label class="form-label small mb-0">Product Manager</label>
                     <select name="product_manager" class="form-select"><option value="">All</option>
                         @foreach($productManagers as $o)<option value="{{ $o }}" @selected(request('product_manager') === $o)>{{ $o }}</option>@endforeach</select></div>

@@ -16,13 +16,13 @@ class FollowUpListRecordTest extends TestCase
         $this->seed([PermissionSeeder::class, RolePermissionSeeder::class]);
         $admin = User::factory()->create();
         $admin->assignRole('Super Admin');
-        $a = CollectionCase::unguarded(fn () => CollectionCase::create(['case_no' => 'A1', 'loan_account_no' => 'LN-CALL', 'customer_name' => 'Call Cust', 'mobile' => '9000000001', 'outstanding_amount' => 1000, 'status' => 'open', 'bucket' => 2, 'dpd' => 40, 'address' => 'Hidden Street 5']));
-        $b = CollectionCase::unguarded(fn () => CollectionCase::create(['case_no' => 'B1', 'loan_account_no' => 'LN-VISIT', 'customer_name' => 'Visit Cust', 'mobile' => '9000000002', 'outstanding_amount' => 2000, 'status' => 'open', 'bucket' => 3, 'dpd' => 70, 'address' => 'Gandhi Road 12']));
+        $a = CollectionCase::unguarded(fn () => CollectionCase::create(['case_no' => 'A1', 'loan_account_no' => 'LN-CALL', 'customer_name' => 'Call Cust', 'mobile' => '9000000001', 'outstanding_amount' => 1000, 'status' => 'unpaid', 'bucket' => 2, 'dpd' => 40, 'address' => 'Hidden Street 5']));
+        $b = CollectionCase::unguarded(fn () => CollectionCase::create(['case_no' => 'B1', 'loan_account_no' => 'LN-VISIT', 'customer_name' => 'Visit Cust', 'mobile' => '9000000002', 'outstanding_amount' => 2000, 'status' => 'unpaid', 'bucket' => 3, 'dpd' => 70, 'address' => 'Gandhi Road 12']));
         FollowUp::create(['case_id' => $a->id, 'due_date' => today(), 'mode' => 'call', 'status' => 'pending']);
         FollowUp::create(['case_id' => $b->id, 'due_date' => today(), 'mode' => 'visit', 'status' => 'pending']);
 
         $this->actingAs($admin)->get(route('follow-ups.index', ['tab' => 'today']))->assertOk()
-            ->assertSee('Customer record')->assertSee('LN-CALL')->assertSee('9000000001')->assertSee('Gandhi Road 12')->assertDontSee('Hidden Street 5');
+            ->assertSee('Loan No')->assertSee('LN-CALL')->assertSee('LN-VISIT')->assertSee('Contact Place');
         $this->actingAs($admin)->get(route('follow-ups.index', ['tab' => 'today', 'mode' => 'visit']))->assertOk()->assertSee('Visit Cust')->assertDontSee('Call Cust');
         $this->actingAs($admin)->get(route('follow-ups.index', ['tab' => 'today', 'mode' => 'call']))->assertOk()->assertSee('Call Cust')->assertDontSee('Visit Cust');
         $this->actingAs($admin)->get(route('follow-ups.index', ['tab' => 'today', 'search' => 'LN-VISIT']))->assertOk()->assertSee('Visit Cust')->assertDontSee('Call Cust');

@@ -15,35 +15,13 @@
 </div>
 
 
-{{-- STATISTICS (live data) --}}
-<div class="row g-3 mb-4">
-    @php
-        $cards = [
-            ['Total Employees', $totalEmployees, $activeEmployees . ' active · ' . $inactiveEmployees . ' inactive', 'bi-people', 'blue'],
-            ['Agencies / Branches', $agencyCount . ' / ' . $branchCount, 'Registered in the system', 'bi-diagram-3', 'green'],
-        ];
-    @endphp
-    @foreach($cards as [$label, $value, $note, $icon, $color])
-        <div class="col-xl-3 col-md-6">
-            <div class="content-card">
-                <div class="d-flex justify-content-between">
-                    <div>
-                        <p class="text-muted mb-2">{{ $label }}</p>
-                        <h3 class="fw-bold mb-1">{{ $value }}</h3>
-                        <small class="text-muted">{{ $note }}</small>
-                    </div>
-                    <div class="stat-icon {{ $color }}"><i class="bi {{ $icon }}"></i></div>
-                </div>
-            </div>
-        </div>
-    @endforeach
-</div>
-
-{{-- COLLECTION KPIs (live data) --}}
+{{-- STATISTICS + COLLECTION KPIs (live data): one grid, four cards to a row --}}
 <div class="row g-3 mb-4">
     @php
         $inr = fn ($v) => '₹' . number_format($v, 0);
         $kpis = [
+            ['Total Employees', $totalEmployees, $activeEmployees . ' active · ' . $inactiveEmployees . ' inactive', 'bi-people', 'blue', null],
+            ['Agencies / Branches', $agencyCount . ' / ' . $branchCount, 'Registered in the system', 'bi-diagram-3', 'green', null],
             ['Active Cases', $activeCases, $unallocatedCases . ' unallocated · ' . $totalCases . ' total', 'bi-briefcase', 'blue', auth()->user()->can('allocations.view') ? route('allocations.index', ['allocation' => 'all']) : null],
             ['Total Due Amount', $inr($totalOutstanding), 'On active cases', 'bi-exclamation-circle', 'orange', null],
             ['Collected This Month', $inr($monthCollected), 'Today ' . $inr($todayCollected) . ' · ' . $collectionEfficiency . '% recovered', 'bi-cash-stack', 'green', auth()->user()->can('collections.view') ? route('collections.index') : null],
@@ -53,8 +31,8 @@
         ];
     @endphp
     @foreach($kpis as [$label, $value, $note, $icon, $color, $link])
-        <div class="col-xl-3 col-md-6">
-            <div class="content-card">
+        <div class="col-lg-3 col-md-6">
+            <div class="content-card h-100">
                 <div class="d-flex justify-content-between">
                     <div>
                         <p class="text-muted mb-2">{{ $label }}</p>
@@ -74,7 +52,7 @@
             <h6 class="fw-bold mb-1">Total Due Amount by Bucket</h6>
             <p class="text-muted small mb-3">Active cases by days past due</p>
             @php $maxAmt = max(1, (float) $byBucket->max('amount')); @endphp
-            @foreach(\App\Models\CollectionCase::BUCKETS as $b)
+            @foreach(\App\Models\CollectionCase::BUCKETS_SHOWN as $b)
                 @php $row = $byBucket[$b] ?? null; @endphp
                 <div class="mb-3">
                     <div class="d-flex justify-content-between small mb-1">
@@ -84,6 +62,19 @@
                     <div class="progress" style="height:7px;"><div class="progress-bar" style="width: {{ round(($row?->amount ?? 0) / $maxAmt * 100) }}%; background: var(--gold, #B8923A);"></div></div>
                 </div>
             @endforeach
+            <div class="collapse" id="moreBuckets">
+            @foreach(\App\Models\CollectionCase::BUCKETS_MORE as $b)
+                @php $row = $byBucket[$b] ?? null; @endphp
+                <div class="mb-3">
+                    <div class="d-flex justify-content-between small mb-1">
+                        <span class="fw-semibold">Bucket {{ $b }} <small class="text-muted fw-normal">{{ \App\Models\CollectionCase::bucketRange($b) }}</small></span>
+                        <span>{{ $row?->total ?? 0 }} cases · {{ $inr($row?->amount ?? 0) }}</span>
+                    </div>
+                    <div class="progress" style="height:7px;"><div class="progress-bar" style="width: {{ round(($row?->amount ?? 0) / $maxAmt * 100) }}%; background: var(--gold, #B8923A);"></div></div>
+                </div>
+            @endforeach
+            </div>
+            <button type="button" class="btn btn-sm btn-light border" data-bs-toggle="collapse" data-bs-target="#moreBuckets" onclick="this.textContent = this.textContent.indexOf('Show') === 0 ? 'Hide buckets 7-12' : 'Show buckets 7-12'">Show buckets 7-12</button>
         </div>
     </div>
     <div class="col-xl-4">

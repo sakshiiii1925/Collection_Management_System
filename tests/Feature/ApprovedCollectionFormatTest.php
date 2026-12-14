@@ -11,21 +11,28 @@ class ApprovedCollectionFormatTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const HEADINGS = ['Loan No', 'Customer Name', 'Finance', 'Product', 'Collection Mode', 'Payment Mode', 'Online Mode', 'Loan Bucket', 'Approval', 'FOS Name', 'Total EMI', 'CBC', 'LPP', 'Other Amonut', 'FC Amount', 'Settl. Amount', 'Paid Amount', 'Re-Enter Amount', 'Cheque Dd Date', 'Cheque Dd No', 'Cheque Dd Micr No', 'Cheque Dd Bank Name', 'Receipts Made By', 'Receipts Made Name', 'Receipt No', 'Receipt Date', 'Repo Date', 'Repo Kit No', 'Yard Parking Date', 'Yard Name', 'Vehicle Model', 'Vehicle Reg No', 'Vehicle Engin No', 'Vehicle Chasis No', 'Repo Col Type', 'Repo Team', 'Vehicle Handover', 'Remarks', 'Branch Name', 'Product Manager', 'Loan Pos'];
+    private const HEADINGS = ['Loan No', 'Customer Name', 'Finance', 'Product', 'Approval', 'Case Status', 'Payment Mode', 'Loan Bucket', 'Paid Amount', 'Total EMI', 'CBC', 'LPP', 'Loan Pos', 'Collection Mode', 'Trid', 'FOS Name', 'Receipt No', 'Receipt Date', 'Loan Total Amount', 'Approved By'];
 
     public function test_approved_list_and_sheet_use_the_approved_collection_columns(): void
     {
         $this->seed([PermissionSeeder::class, RolePermissionSeeder::class]);
         $admin = User::factory()->create();
         $admin->assignRole('Super Admin');
-        $case = CollectionCase::unguarded(fn () => CollectionCase::create(['case_no' => 'C1', 'loan_account_no' => 'LN9001', 'customer_name' => 'Asha Pawar', 'finance_name' => 'HDFC', 'product' => 'CC', 'outstanding_amount' => 1000, 'pos_amount' => 104003.32, 'status' => 'open', 'bucket' => 1]));
+        $case = CollectionCase::unguarded(fn () => CollectionCase::create(['case_no' => 'C1', 'loan_account_no' => 'LN9001', 'customer_name' => 'Asha Pawar', 'finance_name' => 'HDFC', 'product' => 'CC', 'outstanding_amount' => 1000, 'pos_amount' => 104003.32, 'status' => 'unpaid', 'bucket' => 1]));
         CollectionReceipt::unguarded(fn () => CollectionReceipt::create(['receipt_no' => 'R1', 'case_id' => $case->id, 'amount' => 6600, 'mode' => 'neft', 'online_mode' => 'imps', 'collection_mode' => 'field', 'collected_on' => today(), 'status' => 'verified', 'total_emi' => 6600, 'cheque_no' => '1488996633']));
-        CollectionReceipt::unguarded(fn () => CollectionReceipt::create(['receipt_no' => 'R2', 'case_id' => $case->id, 'amount' => 100, 'mode' => 'cash', 'collected_on' => today(), 'status' => 'pending']));
+        CollectionReceipt::unguarded(fn () => CollectionReceipt::create(['receipt_no' => 'PENDING-77', 'case_id' => $case->id, 'amount' => 100, 'mode' => 'cash', 'collected_on' => today(), 'status' => 'pending']));
         $q = ['from' => today()->subDay()->toDateString(), 'to' => today()->toDateString()];
 
-        $html = $this->actingAs($admin)->get(route('collections.approved', $q))->assertOk()->assertSee('Cheque Dd Micr No')->assertSee('LN9001')->assertSee('IMPS')->getContent();
-        $this->assertStringContainsString('Yard Parking Date', $html);
-        $this->assertStringNotContainsString('R2', $html);
+        $html = $this->actingAs($admin)->get(route('collections.approved', $q))->assertOk()->assertSee('Loan Total Amount')->assertSee('LN9001')->getContent();
+        $html = substr($html, strpos($html, '<thead'));
+        $last = -1;
+        foreach (self::HEADINGS as $h) { // columns appear in the agreed order
+            $pos = strpos($html, '>' . $h . '<');
+            $this->assertNotFalse($pos, $h);
+            $this->assertGreaterThan($last, $pos, $h);
+            $last = $pos;
+        }
+        $this->assertStringNotContainsString('PENDING-77', $html);
 
         $res = $this->actingAs($admin)->get(route('collections.sheet', $q + ['status' => 'verified']));
         $res->assertOk();
@@ -34,9 +41,9 @@ class ApprovedCollectionFormatTest extends TestCase
         $zip = new \ZipArchive();
         $zip->open($file);
         $xml = $zip->getFromName('xl/worksheets/sheet1.xml') . $zip->getFromName('xl/sharedStrings.xml');
-        foreach ([self::HEADINGS[0], 'Settl. Amount', 'Vehicle Chasis No', 'Product Manager', 'LN9001'] as $needle) {
+        foreach ([self::HEADINGS[0], 'Trid', 'Loan Total Amount', 'Approved By', 'LN9001'] as $needle) {
             $this->assertStringContainsString($needle, $xml);
         }
-        $this->assertStringNotContainsString('R2', $xml);
+        $this->assertStringNotContainsString('PENDING-77', $xml);
     }
 }

@@ -41,7 +41,7 @@
                         <div class="col-md-2">
                             <select name="bucket" class="form-select">
                                 <option value="">All buckets</option>
-                                @foreach(\App\Models\CollectionCase::BUCKETS as $b)<option value="{{ $b }}" @selected(request('bucket') === $b)>Bucket {{ $b }} ({{ \App\Models\CollectionCase::bucketRange($b) }})</option>@endforeach
+                                @include('partials.bucket-options', ['withRange' => true])
                             </select>
                         </div>
                         <div class="col-md-3">

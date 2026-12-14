@@ -26,7 +26,7 @@ class CollectionReceipt extends Model
 
     protected $fillable = [
         'receipt_no', 'case_id', 'collected_by', 'amount', 'mode', 'reference_no', 'collected_on',
-        'status', 'verified_by', 'verified_at', 'remarks', 'created_by',
+        'status', 'verified_by', 'verified_at', 'approved_by_name', 'approved_by_role', 'remarks', 'created_by',
         'collection_mode', 'online_mode', 'payee_type', 'receipt_type', 'no_of_emi',
         'total_emi', 'cbc_amount', 'lpp_amount', 'other_amount', 'fc_amount', 'settlement_amount', 'loan_reenter_amount',
         'cheque_date', 'cheque_no', 'micr_no', 'bank_name',

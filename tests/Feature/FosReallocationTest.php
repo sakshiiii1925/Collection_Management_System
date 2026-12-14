@@ -31,7 +31,7 @@ class FosReallocationTest extends TestCase
         $tco = $mk('T1', 'Sita T', 'TCO');
 
         $case = CollectionCase::create(['case_no' => 'L1', 'loan_account_no' => 'L1', 'customer_name' => 'Amit', 'finance_name' => 'HDFC',
-            'product' => 'CC', 'outstanding_amount' => 1000, 'dpd' => 10, 'status' => 'open', 'created_by' => $u->id]);
+            'product' => 'CC', 'outstanding_amount' => 1000, 'dpd' => 10, 'status' => 'unpaid', 'created_by' => $u->id]);
         CaseAllocation::create(['case_id' => $case->id, 'employee_id' => $old->id, 'role_type' => 'FOS', 'allocated_by' => $u->id, 'allocated_at' => now()]);
 
         $this->get('/allocations/reallocation')->assertOk()->assertSee('Old Fos')->assertSee('Pratap PM')->assertSee('Reallocate')->assertSee('Re Allocate Fos Name')->assertSee('Tele Caller');

@@ -112,14 +112,15 @@
                 @endif
 
                 @if(auth()->user()->can('followups.view'))
-                <a href="{{ route('follow-ups.index') }}" class="menu-item {{ request()->routeIs('follow-ups.*') ? 'active' : '' }}">
+                <a href="{{ route('follow-ups.visits') }}" class="menu-item {{ request()->routeIs('follow-ups.*') ? 'active' : '' }}">
                     <i class="bi bi-telephone-outbound"></i>
                     <span>Follow-ups</span>
                 </a>
                 @if(request()->routeIs('follow-ups.*'))
                 <div class="menu-sub">
-                    <a href="{{ route('follow-ups.index') }}" class="{{ request()->routeIs('follow-ups.index') ? 'active' : '' }}">Follow-ups</a>
-                    <a href="{{ route('follow-ups.feedback') }}" class="{{ request()->routeIs('follow-ups.feedback*') ? 'active' : '' }}">Follow-up Feedback Download</a>
+                    <a href="{{ route('follow-ups.visits') }}" class="{{ request()->routeIs('follow-ups.visits') ? 'active' : '' }}">List Visit</a>
+                    <a href="{{ route('follow-ups.visit-response') }}" class="{{ request()->routeIs('follow-ups.visit-response') ? 'active' : '' }}">Visit Response</a>
+                    <a href="{{ route('follow-ups.call-response') }}" class="{{ request()->routeIs('follow-ups.call-response') ? 'active' : '' }}">Call Response</a>
                     @can('followups.import')
                     <a href="{{ route('follow-ups.import') }}" class="{{ request()->routeIs('follow-ups.import*') ? 'active' : '' }}">Follow-up Data Upload</a>
                     @endcan
@@ -146,29 +147,36 @@
                 @endif
                 @endif
 
+                {{-- Customer Response: its own sidebar item (not under TCO / FOS Management) --}}
+                @php $bothResp = auth()->user()->can('tco.view') && auth()->user()->can('fos.view'); @endphp
                 @if(auth()->user()->can('tco.view'))
                 <a href="{{ route('tco.responses') }}" class="menu-item {{ request()->routeIs('tco.responses') ? 'active' : '' }}">
-                    <i class="bi bi-headset"></i>
-                    <span>TCO Management</span>
+                    <i class="bi bi-chat-dots"></i>
+                    <span>{{ $bothResp ? 'TCO Customer Response' : 'Customer Response' }}</span>
                 </a>
-                @if(request()->routeIs('tco.responses'))
-                <div class="menu-sub">
-                    <a href="{{ route('tco.responses') }}" class="active">Customer Response</a>
-                </div>
                 @endif
+                @if(auth()->user()->can('fos.view'))
+                <a href="{{ route('fos.responses') }}" class="menu-item {{ request()->routeIs('fos.responses') ? 'active' : '' }}">
+                    <i class="bi bi-chat-dots"></i>
+                    <span>{{ $bothResp ? 'FOS Customer Response' : 'Customer Response' }}</span>
+                </a>
                 @endif
 
-                @if(auth()->user()->can('fos.view'))
-                <a href="{{ route('fos.responses') }}" class="menu-item {{ request()->routeIs('fos.responses', 'fos.performance') ? 'active' : '' }}">
+                @if(auth()->user()->canAny(['fos.view', 'collections.view']))
+                <a href="{{ route('fos.product-collection') }}" class="menu-item {{ request()->routeIs('fos.product-collection') ? 'active' : '' }}">
+                    <i class="bi bi-bar-chart-line"></i>
+                    <span>Product-wise Collection</span>
+                </a>
+                @endif
+
+                @if(auth()->user()->can('fos.view') && ! auth()->user()->hasRole('FOS'))
+                <a href="{{ route('fos.performance') }}" class="menu-item {{ request()->routeIs('fos.performance') ? 'active' : '' }}">
                     <i class="bi bi-geo-alt"></i>
                     <span>FOS Management</span>
                 </a>
-                @if(request()->routeIs('fos.responses', 'fos.performance'))
+                @if(request()->routeIs('fos.performance'))
                 <div class="menu-sub">
-                    <a href="{{ route('fos.responses') }}" class="{{ request()->routeIs('fos.responses') ? 'active' : '' }}">Customer Response</a>
-                    @if(! auth()->user()->hasRole('FOS'))
-                    <a href="{{ route('fos.performance') }}" class="{{ request()->routeIs('fos.performance') ? 'active' : '' }}">FOS Performance</a>
-                    @endif
+                    <a href="{{ route('fos.performance') }}" class="active">FOS Performance</a>
                 </div>
                 @endif
                 @endif

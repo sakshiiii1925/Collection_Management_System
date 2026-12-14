@@ -70,7 +70,7 @@ class RoleDashboardController extends Controller
             'approvedReceipts' => (clone $receipts)->verified()->whereDate('collected_on', '>=', $monthStart)->count(),
             'followToday' => (clone $followUps)->dueToday()->count(),
             'followOverdue' => (clone $followUps)->overdue()->count(),
-            'promisesOpen' => (clone $cases)->where('status', 'promised')->count(),
+            'promisesOpen' => (clone $cases)->whereHas('followUps', fn ($f) => $f->where('status', 'completed')->where('outcome', 'promise_to_pay')->whereDate('promise_date', '>=', today()))->count(),
         ];
 
         // Tele-calling progress (TCO / TCO Manager): every active allocated case needs a call each month.
@@ -138,6 +138,61 @@ class RoleDashboardController extends Controller
         ]);
     }
 
+    /** Sidebar "Product-wise Collection": FOS cases and verified collection by product, for a date range. */
+    public function productCollection(Request $request)
+    {
+        $user = $request->user();
+        abort_unless($user->canAny(['fos.view', 'collections.view']), 403);
+
+        $me = Employee::where('user_id', $user->id)->first();
+        $isAdmin = $user->hasAnyRole(['Super Admin', 'HR Executive', 'Manager']);
+        if ($user->hasRole('FOS') && ! $isAdmin) {
+            $scope = 'own'; $ids = collect([$me?->id])->filter();
+        } elseif ($user->hasAnyRole(['TEAM LEADER', 'Product Manager']) && ! $isAdmin) {
+            $ids = $me ? $this->teamIds($user->hasRole('TEAM LEADER') ? 'team-leader' : 'product-manager', $me, false) : collect();
+        } else {
+            $ids = Employee::ofType(['FOS'])->pluck('employees.id');
+        }
+        $showFosFilter = ! ($user->hasRole('FOS') && ! $isAdmin);
+        $picked = $showFosFilter && $request->filled('employee_id') && $ids->contains((int) $request->employee_id) ? [(int) $request->employee_id] : $ids->all();
+
+        $parse = function (?string $d, $default) {
+            try { return $d ? \Carbon\Carbon::parse($d)->startOfDay() : $default; } catch (\Throwable) { return $default; }
+        };
+        $from = $parse($request->query('from'), now()->startOfMonth());
+        $to = $parse($request->query('to'), now()->startOfDay());
+        // one day: the "Date" filter (or the Today / Yesterday buttons) overrides the From / To range
+        $day = $request->filled('date') ? $parse($request->query('date'), null) : null;
+        if ($day) { $from = $to = $day; }
+        if ($to->lt($from)) { [$from, $to] = [$to, $from]; }
+
+        $cases = CollectionCase::query()->whereHas('currentAllocations', fn ($a) => $a->where('role_type', 'FOS')->whereIn('employee_id', $picked));
+
+        $rows = $this->productRows($cases, $from, $to, $request->query('finance_name'), $request->query('product'));
+
+        if (\App\Support\TableExport::wants($request)) {
+            $range = $day ? $from->format('d M Y') : $from->format('d M Y') . ' to ' . $to->format('d M Y');
+            // TableExport reads rows with ->chunk(); the rows are already in memory, so hand them over in one chunk
+            $source = new class($rows) {
+                public function __construct(private $rows) {}
+                public function chunk(int $n, callable $cb): void { $cb($this->rows); }
+            };
+
+            return \App\Support\TableExport::send($request, 'Product_wise_Collection',
+                ['Product', 'Active Cases', 'Total Due Amount', 'Receipts', 'Collected Today', 'Collected (' . $range . ')'],
+                $source, fn ($r) => [$r->product, $r->cases, $r->outstanding, $r->receipts, $r->today, $r->collected]);
+        }
+
+        return view('dashboard.product-collection', [
+            'rows' => $rows,
+            'day' => $day?->toDateString(),
+            'from' => $from->toDateString(),
+            'to' => $to->toDateString(),
+            'fosList' => $showFosFilter ? Employee::whereIn('id', $ids)->orderBy('name_as_per_aadhaar')->get(['id', 'name_as_per_aadhaar']) : collect(),
+            'showFosFilter' => $showFosFilter,
+        ]);
+    }
+
     /** Sidebar "FOS Management" > FOS Performance: FOS-wise visits and collection (Team Leader / Product Manager: their FOS; everyone else: all FOS). */
     public function performance(Request $request)
     {
@@ -151,8 +206,10 @@ class RoleDashboardController extends Controller
         $nobody = $scoped && ! $person;
         $monthStart = now()->startOfMonth()->toDateString();
 
+        $members = $this->memberStats($type, $person, $everything, $nobody, $monthStart);
+
         return view('dashboard.fos-performance', [
-            'members' => $this->memberStats($type, $person, $everything, $nobody, $monthStart),
+            'members' => $members,
             'fosMonthly' => $this->fosMonthlyCollection($type, $person, $everything, $nobody),
             'everything' => $everything,
         ]);
@@ -294,6 +351,33 @@ class RoleDashboardController extends Controller
                     ->filter(fn ($r) => \Carbon\Carbon::parse($r->collected_on)->format('Y-m') === $mo->format('Y-m'))->sum('amount')]),
             ];
         })->values()];
+    }
+
+    /** Product-wise active cases, total due and verified collection for the given (already scoped) cases. */
+    private function productRows($cases, \Carbon\Carbon $from, \Carbon\Carbon $to, ?string $finance, ?string $product)
+    {
+        $base = (clone $cases)
+            ->when($finance, fn ($q) => $q->where('collection_cases.finance_name', $finance))
+            ->when($product, fn ($q) => $q->where('collection_cases.product', $product));
+
+        $prodCases = (clone $base)->active()
+            ->selectRaw("COALESCE(NULLIF(collection_cases.product, ''), 'Unassigned') as product, COUNT(*) as cases, SUM(collection_cases.outstanding_amount) as outstanding")
+            ->groupBy('product')->get()->keyBy('product');
+        $prodColl = CollectionReceipt::query()->where('collection_receipts.status', 'verified')
+            ->join('collection_cases', 'collection_cases.id', '=', 'collection_receipts.case_id')
+            ->whereIn('collection_receipts.case_id', (clone $base)->select('collection_cases.id'))
+            ->whereBetween('collection_receipts.collected_on', [$from->toDateString(), $to->toDateString()])
+            ->selectRaw("COALESCE(NULLIF(collection_cases.product, ''), 'Unassigned') as product, SUM(collection_receipts.amount) as month_total, SUM(CASE WHEN DATE(collection_receipts.collected_on) = ? THEN collection_receipts.amount ELSE 0 END) as today_total, COUNT(*) as receipts", [today()->toDateString()])
+            ->groupBy('product')->get()->keyBy('product');
+
+        return $prodCases->keys()->merge($prodColl->keys())->unique()->map(fn ($n) => (object) [
+            'product' => $n,
+            'cases' => (int) ($prodCases[$n]->cases ?? 0),
+            'outstanding' => (float) ($prodCases[$n]->outstanding ?? 0),
+            'today' => (float) ($prodColl[$n]->today_total ?? 0),
+            'collected' => (float) ($prodColl[$n]->month_total ?? 0),
+            'receipts' => (int) ($prodColl[$n]->receipts ?? 0),
+        ])->sortByDesc('collected')->values();
     }
 
     private function monthStart(?string $month): \Carbon\Carbon

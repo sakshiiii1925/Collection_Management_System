@@ -68,8 +68,7 @@ class ManagerDashboardController extends Controller
             'followUpsToday' => FollowUp::dueToday()->count(),
             'followUpsOverdue' => FollowUp::overdue()->count(),
             'promisesDue' => FollowUp::where('status', 'completed')->where('outcome', 'promise_to_pay')
-                ->whereDate('promise_date', '<=', today())
-                ->whereHas('case', fn ($q) => $q->whereIn('status', ['promised']))->count(),
+                ->whereDate('promise_date', '<=', today())->count(),
             'byBucket' => $byBucket,
             'byStatus' => $byStatus,
             'topCollectors' => $topCollectors,

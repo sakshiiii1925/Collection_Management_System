@@ -48,7 +48,7 @@
             ['Collected This Month', $inr($stats['monthCollected']), 'Today ' . $inr($stats['todayCollected']) . ' · ' . $stats['recovered'] . '% recovered', 'bi-cash-stack', 'green', $can('collections.view') ? route('collections.index') : null],
             ['Awaiting Verification', $stats['pendingReceipts'], $inr($stats['pendingReceiptAmount']) . ' in receipts', 'bi-patch-check', 'teal', $can('collections.view') ? route('collections.index', ['status' => 'pending']) : null],
             ['Follow-ups Today', $stats['followToday'], $stats['followOverdue'] . ' overdue', 'bi-telephone-outbound', 'blue', $can('followups.view') ? route('follow-ups.index', ['tab' => $stats['followOverdue'] ? 'overdue' : 'today']) : null],
-            ['Promises (PTP)', $stats['promisesOpen'], 'Cases marked promised', 'bi-hourglass-split', 'orange', null],
+            ['Promises (PTP)', $stats['promisesOpen'], 'Cases with an open promise', 'bi-hourglass-split', 'orange', null],
         ];
         if ($isAdmin) {
             // admin overview: no "Awaiting Verification" / "Promises (PTP)" cards
@@ -88,13 +88,23 @@
             <h6 class="fw-bold mb-1">Total Due Amount by Bucket</h6>
             <p class="text-muted small mb-3">Active cases by days past due</p>
             @php $maxAmt = max(1, (float) $byBucket->max('amount')); @endphp
-            @foreach(\App\Models\CollectionCase::BUCKETS as $b)
+            @foreach(\App\Models\CollectionCase::BUCKETS_SHOWN as $b)
                 @php $row = $byBucket[$b] ?? null; @endphp
                 <div class="mb-3">
                     <div class="d-flex justify-content-between small"><span class="fw-semibold">Bucket {{ $b }} <small class="text-muted fw-normal">{{ \App\Models\CollectionCase::bucketRange($b) }}</small></span><span>{{ $row->total ?? 0 }} · {{ $inr($row->amount ?? 0) }}</span></div>
                     <div class="progress" style="height:8px"><div class="progress-bar" style="width: {{ round(($row->amount ?? 0) / $maxAmt * 100) }}%"></div></div>
                 </div>
             @endforeach
+            <div class="collapse" id="moreBuckets">
+            @foreach(\App\Models\CollectionCase::BUCKETS_MORE as $b)
+                @php $row = $byBucket[$b] ?? null; @endphp
+                <div class="mb-3">
+                    <div class="d-flex justify-content-between small"><span class="fw-semibold">Bucket {{ $b }} <small class="text-muted fw-normal">{{ \App\Models\CollectionCase::bucketRange($b) }}</small></span><span>{{ $row->total ?? 0 }} · {{ $inr($row->amount ?? 0) }}</span></div>
+                    <div class="progress" style="height:8px"><div class="progress-bar" style="width: {{ round(($row->amount ?? 0) / $maxAmt * 100) }}%"></div></div>
+                </div>
+            @endforeach
+            </div>
+            <button type="button" class="btn btn-sm btn-light border" data-bs-toggle="collapse" data-bs-target="#moreBuckets" onclick="this.textContent = this.textContent.indexOf('Show') === 0 ? 'Hide buckets 7-12' : 'Show buckets 7-12'">Show buckets 7-12</button>
         </div>
     </div>
 
@@ -177,13 +187,20 @@
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
         <div>
             <h6 class="fw-bold mb-1">Allocation-wise Follow-up Feedback</h6>
-            <p class="text-muted small mb-0">Every allocated case with its latest {{ $type === 'tco' ? 'call' : 'visit' }} feedback.{{ $canAddFeedback ? ' Add feedback with a PTP Master code.' : '' }}</p>
+            <p class="text-muted small mb-0">Every allocated case with its latest {{ $type === 'tco' ? 'call' : 'visit' }} feedback.{{ $canAddFeedback ? ' Press Add response to open the case and record what the customer said.' : '' }}</p>
         </div>
-        <form method="GET" class="d-flex gap-2">
-            @if($person && $isAdmin)<input type="hidden" name="employee_id" value="{{ $person->id }}">@endif
-            <input type="search" name="q" value="{{ request('q') }}" class="form-control form-control-sm" placeholder="Customer / loan no">
-            <button class="btn btn-sm btn-light border">Search</button>
-        </form>
+        <div class="d-flex gap-2 flex-wrap">
+            @if(in_array($type, ['tco', 'fos'], true) && $can($type . '.view'))
+                <a href="{{ route($type . '.responses', array_filter(['employee_id' => ($person && $isAdmin) ? $person->id : null])) }}" class="btn btn-sm btn-primary">
+                    <i class="bi bi-box-arrow-up-right me-1"></i>Open full page
+                </a>
+            @endif
+            <form method="GET" class="d-flex gap-2">
+                @if($person && $isAdmin)<input type="hidden" name="employee_id" value="{{ $person->id }}">@endif
+                <input type="search" name="q" value="{{ request('q') }}" class="form-control form-control-sm" placeholder="Customer / loan no">
+                <button class="btn btn-sm btn-light border">Search</button>
+            </form>
+        </div>
     </div>
     <div class="table-responsive"><table class="table table-sm align-middle mb-0">
         <thead><tr><th>Customer</th><th>Bucket</th><th class="text-end">Total Due Amount</th><th>Last feedback</th><th>Next follow-up</th><th></th></tr></thead>
@@ -203,31 +220,8 @@
                     @else <span class="text-muted">No feedback yet</span> @endif
                 </td>
                 <td class="small text-nowrap">{{ $next ? $next->due_date->format('d M Y') : '-' }}</td>
-                <td class="text-end">@if($canAddFeedback)<button class="btn btn-sm btn-light border" data-bs-toggle="collapse" data-bs-target="#fb{{ $c->id }}">Add feedback</button>@endif</td>
+                <td class="text-end">@if($canAddFeedback)<a href="{{ route('cases.response', $c) }}" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> Add response</a>@endif</td>
             </tr>
-            @if($canAddFeedback)
-            <tr class="collapse" id="fb{{ $c->id }}"><td colspan="6">
-                <form method="POST" action="{{ route('follow-ups.feedback.store', $c) }}" class="row g-2 bg-light rounded p-2">
-                    @csrf
-                    <input type="hidden" name="role" value="{{ strtoupper($type) }}">
-                    <div class="col-md-5"><label class="form-label small mb-0">Result (PTP Master)</label>
-                        <select name="ptp_master_id" class="form-select form-select-sm" required
-                                onchange="var o=this.options[this.selectedIndex];this.closest('form').querySelector('.ptp').classList.toggle('d-none', o.dataset.ptp !== '1')">
-                            <option value="">-- Select code --</option>
-                            @foreach($fbOptions as $code => $items)
-                                <optgroup label="{{ $code }}">@foreach($items as $p)<option value="{{ $p->id }}" data-ptp="{{ \App\Models\PtpMaster::outcomeFor($p->sub_code) === 'promise_to_pay' ? 1 : 0 }}">{{ $p->sub_code }} - {{ $p->remarks }}</option>@endforeach</optgroup>
-                            @endforeach
-                        </select></div>
-                    <div class="col-md-7 ptp d-none"><div class="row g-2">
-                        <div class="col-6"><label class="form-label small mb-0">Promise date</label><input type="date" name="promise_date" min="{{ date('Y-m-d') }}" class="form-control form-control-sm"></div>
-                        <div class="col-6"><label class="form-label small mb-0">Promise amount (₹)</label><input type="number" step="0.01" min="1" name="promise_amount" class="form-control form-control-sm"></div>
-                    </div></div>
-                    <div class="col-md-6"><label class="form-label small mb-0">Remarks</label><input type="text" name="remarks" class="form-control form-control-sm"></div>
-                    <div class="col-md-4"><label class="form-label small mb-0">Next follow-up (optional)</label><input type="date" name="next_due_date" min="{{ date('Y-m-d') }}" class="form-control form-control-sm"></div>
-                    <div class="col-md-2 d-flex align-items-end"><button class="btn btn-sm btn-primary w-100">Save</button></div>
-                </form>
-            </td></tr>
-            @endif
         @empty
             <tr><td colspan="6" class="text-center text-muted py-4">No allocated cases.</td></tr>
         @endforelse

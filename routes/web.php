@@ -110,6 +110,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/cases/import', [CollectionCaseController::class, 'importForm'])->name('cases.import');
     Route::post('/cases/import', [CollectionCaseController::class, 'import'])->name('cases.import.store');
     Route::get('/cases/import/template', [CollectionCaseController::class, 'template'])->name('cases.import.template');
+    Route::get('/cases/{case}/response', [CollectionCaseController::class, 'response'])->name('cases.response');
     Route::resource('cases', CollectionCaseController::class)
         ->parameters(['cases' => 'case']);
 
@@ -161,6 +162,10 @@ Route::middleware('auth')->group(function () {
     // ---- Follow-ups ----
     Route::get('/follow-ups', [FollowUpController::class, 'index'])->name('follow-ups.index');
     Route::get('/follow-ups/feedback', [FollowUpController::class, 'feedback'])->name('follow-ups.feedback');
+    // Visit-only pages: "List Visit" and "Visit Response" (From / To / Product / Finance filters)
+    Route::get('/follow-ups/visits', [FollowUpController::class, 'index'])->defaults('visitOnly', true)->name('follow-ups.visits');
+    Route::get('/follow-ups/visit-response', [FollowUpController::class, 'feedback'])->defaults('visitOnly', true)->name('follow-ups.visit-response');
+    Route::get('/follow-ups/call-response', [FollowUpController::class, 'feedback'])->defaults('callOnly', true)->name('follow-ups.call-response');
     Route::get('/follow-ups/feedback/download', [FollowUpController::class, 'feedbackDownload'])->name('follow-ups.feedback.download');
     // Follow-up data upload wizard (permission enforced inside the controller)
     $fuImport = \App\Http\Controllers\FollowUpImportController::class;
@@ -177,9 +182,11 @@ Route::middleware('auth')->group(function () {
     // Customer Response (case-wise call / visit result, PTP Master codes): TCO = calls, FOS = visits
     Route::get('/tco/responses', \App\Http\Controllers\CustomerResponseController::class)->defaults('type', 'tco')->name('tco.responses');
     Route::get('/fos/performance', [\App\Http\Controllers\RoleDashboardController::class, 'performance'])->name('fos.performance');
+    Route::get('/fos/product-collection', [\App\Http\Controllers\RoleDashboardController::class, 'productCollection'])->name('fos.product-collection');
     Route::get('/fos/responses', \App\Http\Controllers\CustomerResponseController::class)->defaults('type', 'fos')->name('fos.responses');
     Route::post('/cases/{case}/follow-ups/feedback', [FollowUpController::class, 'addFeedback'])->name('follow-ups.feedback.store');
     Route::put('/follow-ups/{followUp}/complete', [FollowUpController::class, 'complete'])->name('follow-ups.complete');
+    Route::put('/follow-ups/{followUp}/response', [FollowUpController::class, 'updateResponse'])->name('follow-ups.response.update');
     Route::put('/follow-ups/{followUp}/cancel', [FollowUpController::class, 'cancel'])->name('follow-ups.cancel');
 
     // ---- Collections (receipts) ----

@@ -71,7 +71,7 @@ class CollectionCaseController extends Controller implements HasMiddleware
 
     public function create()
     {
-        return view('cases.form', $this->formData(new CollectionCase(['status' => 'open', 'dpd' => 0])));
+        return view('cases.form', $this->formData(new CollectionCase(['status' => 'unpaid', 'dpd' => 0])));
     }
 
     public function store(Request $request)
@@ -97,27 +97,36 @@ class CollectionCaseController extends Controller implements HasMiddleware
             'receipts' => fn ($q) => $q->with('collector')->latest('id'),
         ]);
 
-        // Customer Response box: only the allocated TCO / FOS can add; everyone else who can open the case just reads it.
-        // Everyone who can open the case (CollectionCase::visibleTo) can read the responses.
+        return view('cases.show', ['case' => $case, 'collected' => $case->verifiedCollected(), 'balance' => $case->balance()]
+            + $this->responseData($case));
+    }
+
+    /** Full page for one case that only shows the Customer Response (add response + history) - opened from TCO / FOS "Add response". */
+    public function response(CollectionCase $case)
+    {
+        $this->authorizeCase($case);
+
+        return view('cases.response', ['case' => $case] + $this->responseData($case));
+    }
+
+    /** Customer Response box data: only the allocated TCO / FOS can add; everyone else who can open the case just reads it. */
+    private function responseData(CollectionCase $case): array
+    {
         $user = auth()->user();
         $me = \App\Models\Employee::with('officeDetails')->where('user_id', $user->id)->first();
         $myType = strtoupper((string) $me?->officeDetails?->employee_type);
         $responseRole = isset(\App\Models\PtpMaster::TYPES_BY_ROLE[$myType]) ? $myType : null;
-        // only the TCO / FOS this case is allocated to can add a response; everyone else sees the history only
         $canRespond = $case->isActive() && \App\Models\FollowUp::responderRole($user) === $responseRole && $responseRole !== null
             && $case->currentAllocations()->where('role_type', $responseRole)->where('employee_id', $me?->id ?? 0)->exists();
 
-        return view('cases.show', [
-            'case' => $case,
-            'collected' => $case->verifiedCollected(),
-            'balance' => $case->balance(),
+        return [
             'canRespond' => $canRespond,
             'responseRole' => $responseRole,
             'ptpOptions' => $canRespond ? \App\Models\PtpMaster::optionsFor($responseRole) : collect(),
             'responses' => $case->followUps()->where('status', 'completed')->whereNotNull('ptp_master_id')
                 ->with(['ptpMaster', 'employee:id,name_as_per_aadhaar'])
                 ->orderByDesc('completed_at')->orderByDesc('id')->get(),
-        ]);
+        ];
     }
 
     public function edit(CollectionCase $case)
@@ -244,7 +253,7 @@ class CollectionCaseController extends Controller implements HasMiddleware
                 'city' => $data['city'] ?? null ?: null,
                 'pincode' => $data['pincode'] ?? null ?: null,
                 'address' => $data['address'] ?? null ?: null,
-                'status' => 'open',
+                'status' => 'unpaid',
                 'created_by' => $request->user()->id,
             ]);
             $created++;

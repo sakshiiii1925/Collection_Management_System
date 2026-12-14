@@ -29,7 +29,7 @@ class PtpFollowUpRoleTest extends TestCase
 
         foreach (['TCO' => ['TC', 'FV', 'NC - BUSY', 'NC - NC VISIT'], 'FOS' => ['FV', 'TC', 'NC - NC VISIT', 'NC - BUSY']] as $type => [$own, $foreign, $seen, $hidden]) {
             [$u, $e] = $this->staff($type, $type === 'TCO' ? 1 : 2);
-            $case = CollectionCase::unguarded(fn () => CollectionCase::create(['case_no' => "C$type", 'customer_name' => "Cust $type", 'outstanding_amount' => 5000, 'status' => 'open', 'bucket' => 1]));
+            $case = CollectionCase::unguarded(fn () => CollectionCase::create(['case_no' => "C$type", 'customer_name' => "Cust $type", 'outstanding_amount' => 5000, 'status' => 'unpaid', 'bucket' => 1]));
             CaseAllocation::create(['case_id' => $case->id, 'employee_id' => $e->id, 'role_type' => $type, 'allocated_at' => now()]);
             $f = FollowUp::create(['case_id' => $case->id, 'employee_id' => $e->id, 'due_date' => today(), 'mode' => $type === 'TCO' ? 'call' : 'visit', 'status' => 'pending']);
 
@@ -46,13 +46,13 @@ class PtpFollowUpRoleTest extends TestCase
                 ->assertSessionHasNoErrors();
 
             $this->assertSame('PTP', $f->fresh()->ptp_sub_code);
-            $this->assertSame('promised', $case->fresh()->status);
+            $this->assertSame('unpaid', $case->fresh()->status);
             $this->actingAs($u)->get(route(strtolower($type) . '.dashboard'))->assertOk()->assertSee('This Month by PTP Code');
         }
 
         $admin = User::factory()->create();
         $admin->assignRole('Super Admin');
-        $this->actingAs($admin)->get(route('follow-ups.index', ['tab' => 'completed']))->assertOk()->assertSee('PTP - ');
+        $this->actingAs($admin)->get(route('follow-ups.index', ['tab' => 'completed']))->assertOk()->assertSee('Action Code')->assertSee('PTP'); // result shows as its Action Code in the list format
         $this->actingAs($admin)->get(route('reports.follow-up-summary'))->assertOk();
         $this->actingAs($admin)->get(route('follow-ups.feedback'))->assertOk();
     }
@@ -62,7 +62,7 @@ class PtpFollowUpRoleTest extends TestCase
         $this->seed(PermissionSeeder::class);
         $this->seed(RolePermissionSeeder::class);
         [$u, $e] = $this->staff('FOS', 7);
-        $case = CollectionCase::unguarded(fn () => CollectionCase::create(['case_no' => 'CF1', 'customer_name' => 'Alloc Cust', 'outstanding_amount' => 9000, 'status' => 'open', 'bucket' => 2]));
+        $case = CollectionCase::unguarded(fn () => CollectionCase::create(['case_no' => 'CF1', 'customer_name' => 'Alloc Cust', 'outstanding_amount' => 9000, 'status' => 'unpaid', 'bucket' => 2]));
         CaseAllocation::create(['case_id' => $case->id, 'employee_id' => $e->id, 'role_type' => 'FOS', 'allocated_at' => now()]);
 
         $this->actingAs($u)->get(route('fos.dashboard'))->assertOk()->assertSee('Allocation-wise Follow-up Feedback')->assertSee('Alloc Cust')->assertSee('No feedback yet');

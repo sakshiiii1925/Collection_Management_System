@@ -35,7 +35,7 @@
                 <div class="col-md-2"><select name="product" class="form-select"><option value="">All products</option>
                     @foreach($products as $o)<option value="{{ $o }}" @selected(request('product') === $o)>{{ $o }}</option>@endforeach</select></div>
                 <div class="col-md-1"><select name="bucket" class="form-select"><option value="">Bkt</option>
-                    @foreach(\App\Models\CollectionCase::BUCKETS as $b)<option value="{{ $b }}" @selected(request('bucket') === $b)>{{ $b }}</option>@endforeach</select></div>
+                    @include('partials.bucket-options')</select></div>
                 <div class="col-md-2"><select name="response" class="form-select"><option value="">All cases</option>
                     <option value="responded" @selected(request('response') === 'responded')>With response</option>
                     <option value="none" @selected(request('response') === 'none')>No response yet</option></select></div>
@@ -88,7 +88,7 @@
                             @else <span class="text-muted">0</span> @endif
                         </td>
                         <td class="text-end text-nowrap">
-                            @if($canAdd)<button class="btn btn-sm btn-primary" data-bs-toggle="collapse" data-bs-target="#add{{ $c->id }}"><i class="bi bi-plus-lg"></i> Add response</button>@endif
+                            @if($canAdd)<a href="{{ route('cases.response', $c) }}" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> Add response</a>@endif
                         </td>
                     </tr>
                     @if($c->followUps->count())
@@ -108,30 +108,6 @@
                             @endforeach
                             </tbody>
                         </table>
-                    </td></tr>
-                    @endif
-                    @if($canAdd)
-                    <tr class="collapse" id="add{{ $c->id }}"><td colspan="11">
-                        <form method="POST" action="{{ route('follow-ups.feedback.store', $c) }}" class="row g-2 bg-light rounded p-2">
-                            @csrf
-                            <input type="hidden" name="role" value="{{ $cfg['role'] }}">
-                            <div class="col-md-5"><label class="form-label small mb-0">Customer response ({{ $cfg['verb'] }})</label>
-                                <select name="ptp_master_id" class="form-select form-select-sm" required
-                                        onchange="var o=this.options[this.selectedIndex];this.closest('form').querySelector('.ptp').classList.toggle('d-none', o.dataset.ptp !== '1');this.closest('form').querySelector('.paid').classList.toggle('d-none', o.dataset.paid !== '1')">
-                                    <option value="">-- Select code --</option>
-                                    @foreach($options as $code => $items)
-                                        <optgroup label="{{ $code }}">@foreach($items as $p)<option value="{{ $p->id }}" data-ptp="{{ \App\Models\PtpMaster::outcomeFor($p->sub_code) === 'promise_to_pay' ? 1 : 0 }}" data-paid="{{ \App\Models\PtpMaster::outcomeFor($p->sub_code) === 'paid' ? 1 : 0 }}">{{ $p->sub_code }} - {{ $p->remarks }}</option>@endforeach</optgroup>
-                                    @endforeach
-                                </select></div>
-                            <div class="col-md-7 ptp d-none"><div class="row g-2">
-                                <div class="col-6"><label class="form-label small mb-0">Promise date</label><input type="date" name="promise_date" min="{{ date('Y-m-d') }}" class="form-control form-control-sm"></div>
-                                <div class="col-6"><label class="form-label small mb-0">Promise amount (₹)</label><input type="number" step="0.01" min="1" name="promise_amount" class="form-control form-control-sm"></div>
-                            </div></div>
-                            @include('followups._paid-fields')
-                            <div class="col-md-6"><label class="form-label small mb-0">What the customer said</label><input type="text" name="remarks" maxlength="1000" class="form-control form-control-sm"></div>
-                            <div class="col-md-4"><label class="form-label small mb-0">Next follow-up (optional)</label><input type="date" name="next_due_date" min="{{ date('Y-m-d') }}" class="form-control form-control-sm"></div>
-                            <div class="col-md-2 d-flex align-items-end"><button class="btn btn-sm btn-primary w-100">Save</button></div>
-                        </form>
                     </td></tr>
                     @endif
                 @empty

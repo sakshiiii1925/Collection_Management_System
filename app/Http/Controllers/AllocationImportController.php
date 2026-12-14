@@ -476,7 +476,7 @@ class AllocationImportController extends Controller implements HasMiddleware
                 if ($case) {
                     $case->update($payload);          // no query when nothing changed
                 } else {
-                    $case = CollectionCase::create($payload + ['case_no' => $loanNo, 'status' => 'open', 'created_by' => $user->id]);
+                    $case = CollectionCase::create($payload + ['case_no' => $loanNo, 'status' => 'unpaid', 'created_by' => $user->id]);
                 }
                 foreach ($targets as $type => $employeeId) {
                     $already = $live->has($case->id) && $live[$case->id]->contains(fn ($a) => $a->role_type === $type && (int) $a->employee_id === (int) $employeeId);

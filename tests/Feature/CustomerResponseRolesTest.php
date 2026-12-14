@@ -26,7 +26,7 @@ class CustomerResponseRolesTest extends TestCase
 
     private function caseFor(Employee $e, string $role, string $name): CollectionCase
     {
-        $c = CollectionCase::unguarded(fn () => CollectionCase::create(['case_no' => 'C' . ++$this->n, 'customer_name' => $name, 'outstanding_amount' => 5000, 'status' => 'open', 'bucket' => 1]));
+        $c = CollectionCase::unguarded(fn () => CollectionCase::create(['case_no' => 'C' . ++$this->n, 'customer_name' => $name, 'outstanding_amount' => 5000, 'status' => 'unpaid', 'bucket' => 1]));
         CaseAllocation::create(['case_id' => $c->id, 'employee_id' => $e->id, 'role_type' => $role, 'allocated_at' => now()]);
 
         return $c;

@@ -72,7 +72,7 @@ class CollectionWorkflowTest extends TestCase
             'name' => 'Pune', 'code' => 'PN', 'status' => 'active']);
 
         $this->actingAs($m)->post(route('cases.store'), [
-            'customer_name' => 'Ramesh', 'outstanding_amount' => 25000, 'dpd' => 75, 'status' => 'open', 'branch_id' => $branch->id,
+            'customer_name' => 'Ramesh', 'outstanding_amount' => 25000, 'dpd' => 75, 'status' => 'unpaid', 'branch_id' => $branch->id,
         ])->assertRedirect();
 
         $case = CollectionCase::first();
@@ -81,7 +81,7 @@ class CollectionWorkflowTest extends TestCase
         $this->assertSame($branch->agency_id, $case->agency_id);
 
         $this->actingAs($m)->put(route('cases.update', $case), [
-            'customer_name' => 'Ramesh', 'outstanding_amount' => 25000, 'dpd' => 120, 'status' => 'open',
+            'customer_name' => 'Ramesh', 'outstanding_amount' => 25000, 'dpd' => 120, 'status' => 'unpaid',
         ])->assertRedirect();
         $this->assertSame('4', $case->fresh()->bucket);
 
@@ -137,7 +137,7 @@ class CollectionWorkflowTest extends TestCase
             'next_due_date' => today()->addDays(3)->toDateString(),
         ])->assertSessionHasNoErrors();
 
-        $this->assertSame('promised', $case->fresh()->status);
+        $this->assertSame('unpaid', $case->fresh()->status); // a promise no longer changes the case status
         $this->assertSame('completed', $f->fresh()->status);
         $this->assertSame('PTP', $f->fresh()->ptp_sub_code);
         $this->assertSame('promise_to_pay', $f->fresh()->outcome);
@@ -168,14 +168,14 @@ class CollectionWorkflowTest extends TestCase
         ])->assertSessionHasErrors('amount');
 
         $this->actingAs($m)->post(route('collections.verify', $r1))->assertSessionHasNoErrors();
-        $this->assertSame('partially_paid', $case->fresh()->status);
+        $this->assertSame('stable', $case->fresh()->status);
         $this->assertSame(6000.0, $case->fresh()->balance());
 
         $this->actingAs($m)->post(route('collections.store'), [
             'case_id' => $case->id, 'amount' => 6000, 'mode' => 'cash', 'collected_on' => today()->toDateString(),
         ]);
         $this->actingAs($m)->post(route('collections.verify', CollectionReceipt::latest('id')->first()));
-        $this->assertSame('closed', $case->fresh()->status);
+        $this->assertSame('normal', $case->fresh()->status);
 
         // closed case takes no more money, and verified receipts can't be deleted
         $this->actingAs($m)->post(route('collections.store'), [
@@ -198,7 +198,7 @@ class CollectionWorkflowTest extends TestCase
         $this->actingAs($m)->post(route('collections.reject', $r))->assertSessionHasErrors('remarks');
         $this->actingAs($m)->post(route('collections.reject', $r), ['remarks' => 'Bad entry'])->assertSessionHasNoErrors();
         $this->assertSame('rejected', $r->fresh()->status);
-        $this->assertSame('open', $case->fresh()->status);
+        $this->assertSame('unpaid', $case->fresh()->status);
     }
 
     public function test_fos_only_sees_own_cases_and_cannot_verify_or_assign(): void

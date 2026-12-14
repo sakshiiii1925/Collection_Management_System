@@ -464,13 +464,6 @@ class FollowUpImportController extends Controller implements HasMiddleware
                     if (! $case->last_follow_up_on || $case->last_follow_up_on->toDateString() < $it['data']['due_date']) {
                         $updates['last_follow_up_on'] = $it['data']['due_date'];
                     }
-                    if ($case->isActive() && $case->status !== 'partially_paid') {
-                        if ($it['data']['outcome'] === 'promise_to_pay' && $it['data']['promise_date'] >= $today) {
-                            $updates['status'] = 'promised';
-                        } elseif ($case->status === 'open') {
-                            $updates['status'] = 'in_progress';
-                        }
-                    }
                     if ($updates) {
                         $case->update($updates);
                     }

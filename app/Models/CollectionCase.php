@@ -12,17 +12,16 @@ class CollectionCase extends Model
 {
     use SoftDeletes;
 
+    /** Case status = outcome of the collection. New cases start as Unpaid. */
     public const STATUSES = [
-        'open' => 'Open',
-        'in_progress' => 'In Progress',
-        'promised' => 'Promise to Pay',
-        'partially_paid' => 'Partially Paid',
-        'closed' => 'Closed (Paid)',
-        'withdrawn' => 'Withdrawn',
+        'stable' => 'Stable',
+        'rollback' => 'Rollback',
+        'normal' => 'Normal',
+        'unpaid' => 'Unpaid',
     ];
 
-    /** Statuses that still need work. */
-    public const ACTIVE_STATUSES = ['open', 'in_progress', 'promised', 'partially_paid'];
+    /** Statuses that still need work (Normal = account brought to normal, nothing left to collect). */
+    public const ACTIVE_STATUSES = ['stable', 'rollback', 'unpaid'];
 
     protected $fillable = [
         'case_no', 'agency_id', 'branch_id', 'finance_name', 'product', 'loan_account_no',
@@ -83,6 +82,11 @@ class CollectionCase extends Model
 
     /** Bucket (BKT) values, as shown on screen and in the allocation file. X = BKT-X, MATURE = matured loan, WOFF = written-off loan. */
     public const BUCKETS = ['X', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', 'MATURE', 'WOFF'];
+
+    /** Buckets shown by default: 1-6, X, MATURE and WOFF. Buckets 7-12 stay hidden until the user presses "Show buckets 7-12". */
+    public const BUCKETS_SHOWN = ['X', '1', '2', '3', '4', '5', '6', 'MATURE', 'WOFF'];
+
+    public const BUCKETS_MORE = ['7', '8', '9', '10', '11', '12'];
 
     /** Days-past-due range behind each bucket. */
     public const BUCKET_RANGES = [
@@ -181,23 +185,24 @@ class CollectionCase extends Model
         return max(0, (float) $this->outstanding_amount - $this->verifiedCollected());
     }
 
-    /** Re-derive status after a receipt is verified/rejected. */
+    /**
+     * Re-derive the status from verified payments (used when the approver leaves "Case status" on auto):
+     * nothing paid -> Unpaid; fully paid -> Normal; part paid -> Stable (a Rollback / Normal already chosen is kept).
+     */
     public function refreshPaymentStatus(): void
     {
-        if (! $this->isActive() && $this->status !== 'closed') {
-            return; // withdrawn stays withdrawn
-        }
-
         $collected = $this->verifiedCollected();
 
         if ($collected <= 0) {
-            if ($this->status === 'closed' || $this->status === 'partially_paid') {
-                $this->update(['status' => 'open']);
-            }
+            $new = 'unpaid';
         } elseif ($collected >= (float) $this->outstanding_amount) {
-            $this->update(['status' => 'closed']);
+            $new = 'normal';
         } else {
-            $this->update(['status' => 'partially_paid']);
+            $new = $this->status === 'unpaid' ? 'stable' : $this->status;
+        }
+
+        if ($new !== $this->status) {
+            $this->update(['status' => $new]);
         }
     }
 

@@ -72,8 +72,8 @@ class RoleDashboardScopeTest extends TestCase
         $mine = $mk('F1', 'Mine Fos', 'FOS', ['team_leader_name' => 'Tina Lead', 'product_manager_name' => 'Pratap PM']);
         $other = $mk('F2', 'Other Fos', 'FOS', ['team_leader_name' => 'Someone Else', 'product_manager_name' => 'Another PM']);
 
-        $c1 = CollectionCase::create(['case_no' => 'C1', 'customer_name' => 'Mine Cust', 'outstanding_amount' => 100, 'dpd' => 10, 'status' => 'open']);
-        $c2 = CollectionCase::create(['case_no' => 'C2', 'customer_name' => 'Other Cust', 'outstanding_amount' => 100, 'dpd' => 10, 'status' => 'open']);
+        $c1 = CollectionCase::create(['case_no' => 'C1', 'customer_name' => 'Mine Cust', 'outstanding_amount' => 100, 'dpd' => 10, 'status' => 'unpaid']);
+        $c2 = CollectionCase::create(['case_no' => 'C2', 'customer_name' => 'Other Cust', 'outstanding_amount' => 100, 'dpd' => 10, 'status' => 'unpaid']);
         foreach ([[$c1, $mine], [$c2, $other]] as [$c, $f]) {
             CaseAllocation::create(['case_id' => $c->id, 'employee_id' => $f->id, 'role_type' => 'FOS', 'allocated_at' => now()]);
         }

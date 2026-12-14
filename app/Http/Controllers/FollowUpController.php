@@ -21,30 +21,32 @@ class FollowUpController extends Controller implements HasMiddleware
         return [
             new Middleware('permission:followups.view', only: ['index', 'feedback', 'feedbackDownload']),
             new Middleware('permission:followups.create', only: ['store', 'addFeedback']),
-            new Middleware('permission:followups.edit', only: ['complete', 'cancel']),
+            new Middleware('permission:followups.edit', only: ['complete', 'cancel', 'updateResponse']),
         ];
     }
 
     public function index(Request $request)
     {
-        $tab = $request->get('tab', 'overdue');
+        $tab = 'all'; // no Overdue / Today / Upcoming / Completed tabs: every follow-up is listed
+        $visitOnly = (bool) $request->route('visitOnly');
+        if ($visitOnly) {
+            $request->merge(['mode' => 'visit']); // List Visit page: field visits only
+        }
         $visible = CollectionCase::visibleTo($request->user())->select('id');
 
         $base = FollowUp::query()->whereIn('case_id', $visible)
             ->when($request->filled('employee_id'), fn ($q) => $q->where('employee_id', $request->employee_id))
             ->when(array_key_exists((string) $request->input('mode'), self::FEEDBACK_MODES), fn ($q) => $q->where('mode', $request->input('mode')))
+            ->when($request->filled('from'), fn ($q) => $q->whereDate('due_date', '>=', $request->input('from')))
+            ->when($request->filled('to'), fn ($q) => $q->whereDate('due_date', '<=', $request->input('to')))
+            ->when($request->filled('finance_name'), fn ($q) => $q->whereHas('case', fn ($c) => $c->where('finance_name', $request->input('finance_name'))))
+            ->when($request->filled('product'), fn ($q) => $q->whereHas('case', fn ($c) => $c->where('product', $request->input('product'))))
             ->when($request->filled('search'), function ($q) use ($request) {
                 $term = '%' . trim($request->search) . '%';
                 $q->whereHas('case', fn ($c) => $c->where('customer_name', 'like', $term)->orWhere('loan_account_no', 'like', $term)
                     ->orWhere('case_no', 'like', $term)->orWhere('mobile', 'like', $term));
             });
 
-        $counts = [
-            'overdue' => (clone $base)->overdue()->count(),
-            'today' => (clone $base)->dueToday()->count(),
-            'upcoming' => (clone $base)->pending()->whereDate('due_date', '>', today())->count(),
-            'completed' => (clone $base)->where('status', 'completed')->count(),
-        ];
 
         $followUps = (clone $base)
             ->with(['case.latestFeedback.ptpMaster', 'employee.officeDetails', 'ptpMaster'])
@@ -55,25 +57,21 @@ class FollowUpController extends Controller implements HasMiddleware
             ->when($tab === 'all', fn ($q) => $q->latest('due_date'));
 
         if (\App\Support\TableExport::wants($request)) {
-            return \App\Support\TableExport::send($request, 'Followups_' . $tab,
-                ['Due Date', 'Case No', 'Customer', 'Loan A/C No', 'Finance', 'Bucket', 'DPD', 'Total Due', 'Mode', 'Mobile', 'Alternate Mobile', 'Address', 'City', 'Pincode', 'Assigned To', 'Status', 'Result Code', 'Result', 'Promise Date', 'Promise Amount', 'Remarks'],
-                $followUps->reorder()->orderBy('follow_ups.id'),
-                fn ($f) => [
-                    $f->due_date?->format('Y-m-d'), $f->case?->case_no, $f->case?->customer_name, $f->case?->loan_account_no, $f->case?->finance_name,
-                    $f->case?->bucket, (int) $f->case?->dpd, (float) $f->case?->outstanding_amount, FollowUp::MODES[$f->mode] ?? self::FEEDBACK_MODES[$f->mode] ?? $f->mode,
-                    $f->case?->mobile, $f->case?->alternate_mobile, $f->case?->address, $f->case?->city, $f->case?->pincode,
-                    $f->employee?->name_as_per_aadhaar, ucfirst((string) $f->status), $f->ptp_sub_code, $f->resultLabel(),
-                    $f->promise_date?->format('Y-m-d'), $f->promise_amount !== null ? (float) $f->promise_amount : null, $f->remarks,
-                ]);
+            return $this->downloadList($request, $followUps->with(['case.agency', 'case.currentFos.employee'])->reorder()->orderBy('follow_ups.id'));
         }
 
-        $followUps = $followUps->paginate(20)->withQueryString();
+        $followUps = $followUps->with(['case.agency', 'case.currentFos.employee'])->paginate(20)->withQueryString();
+        $rows = $this->feedbackRows($followUps->getCollection()); // same order as the page; one row per follow-up
 
         return view('followups.index', [
             'followUps' => $followUps,
+            'rows' => $rows,
+            'columns' => self::LIST_COLUMNS,
             'tab' => $tab,
-            'counts' => $counts,
             'modes' => self::FEEDBACK_MODES,
+            'visitOnly' => $visitOnly,
+            'finances' => \App\Models\EmployeeOfficeDetail::FINANCES,
+            'products' => \App\Models\EmployeeOfficeDetail::PRODUCTS,
             'staff' => Employee::ofType(['FOS', 'TCO'])->orderBy('name_as_per_aadhaar')->get(['id', 'name_as_per_aadhaar']),
         ]);
     }
@@ -138,9 +136,6 @@ class FollowUpController extends Controller implements HasMiddleware
 
         $case = $followUp->case;
         $updates = ['last_follow_up_on' => today()];
-        if ($case->isActive() && $case->status !== 'partially_paid') {
-            $updates['status'] = $data['outcome'] === 'promise_to_pay' ? 'promised' : 'in_progress';
-        }
         $case->update($updates);
 
         if ($paid) {
@@ -212,9 +207,6 @@ class FollowUpController extends Controller implements HasMiddleware
         ]);
 
         $updates = ['last_follow_up_on' => today()];
-        if ($case->isActive() && $case->status !== 'partially_paid') {
-            $updates['status'] = $outcome === 'promise_to_pay' ? 'promised' : 'in_progress';
-        }
         $case->update($updates);
 
         if ($paid) {
@@ -285,6 +277,56 @@ class FollowUpController extends Controller implements HasMiddleware
         return PtpMaster::TYPES_BY_ROLE[$role] ?? array_merge(...array_values(PtpMaster::TYPES_BY_ROLE));
     }
 
+    /**
+     * Edit the response of a follow-up (Call Response / Visit Response pages): result code, remarks, promise date and amount.
+     * A follow-up that is still pending becomes completed. A payment cannot be added here (use Record result on the list).
+     */
+    public function updateResponse(Request $request, FollowUp $followUp)
+    {
+        $this->authorizeCase($followUp->case);
+        abort_if($followUp->status === 'cancelled', 422, 'A cancelled follow-up cannot be edited.');
+
+        $data = $request->validate([
+            'ptp_master_id' => ['required', Rule::exists('ptp_masters', 'id')->whereIn('type', $this->ptpTypes($this->followUpRole($followUp)))],
+            'remarks' => ['nullable', 'string', 'max:1000'],
+            'promise_date' => ['nullable', 'date'],
+            'promise_amount' => ['nullable', 'numeric', 'min:1'],
+        ]);
+
+        $ptp = PtpMaster::findOrFail($data['ptp_master_id']);
+        $outcome = PtpMaster::outcomeFor($ptp->sub_code);
+        $messages = [];
+        if ($outcome === 'promise_to_pay' && empty($data['promise_date'])) {
+            $messages['promise_date'] = 'Promise date is required for a PTP code.';
+        }
+        if ($outcome === 'promise_to_pay' && empty($data['promise_amount'])) {
+            $messages['promise_amount'] = 'Promise amount is required for a PTP code.';
+        }
+        if ($outcome === 'paid' && $followUp->outcome !== 'paid') {
+            $messages['ptp_master_id'] = 'A payment must be recorded with Record result on the follow-up list, so it reaches Collections.';
+        }
+        if ($messages) {
+            throw \Illuminate\Validation\ValidationException::withMessages($messages);
+        }
+
+        $wasPending = $followUp->status === 'pending';
+        $followUp->update([
+            'status' => 'completed',
+            'outcome' => $outcome,
+            'ptp_master_id' => $ptp->id,
+            'ptp_sub_code' => $ptp->sub_code,
+            'remarks' => $data['remarks'] ?? null,
+            'promise_date' => $outcome === 'promise_to_pay' ? $data['promise_date'] : null,
+            'promise_amount' => $outcome === 'promise_to_pay' ? $data['promise_amount'] : null,
+            'completed_at' => $followUp->completed_at ?? now(),
+        ]);
+        if ($wasPending) {
+            $followUp->case->update(['last_follow_up_on' => today()]);
+        }
+
+        return back()->with('success', 'Response updated.');
+    }
+
     public function cancel(FollowUp $followUp)
     {
         $this->authorizeCase($followUp->case);
@@ -304,7 +346,71 @@ class FollowUpController extends Controller implements HasMiddleware
         'wrong_number' => 'WN', 'refused' => 'RTP', 'other' => 'OTH',
     ];
 
-    public function feedbackQuery(Request $request)
+    /** Columns of the Follow-up List (List Visit) page and its download: row key => heading shown. */
+    public const LIST_COLUMNS = [
+        'Loan No' => 'Loan No', 'Srno' => 'Srno', 'Customer Name' => 'Customer Name', 'Visit Date' => 'Visit Date',
+        'Person Contacted' => 'Person Contacted', 'Contact Place' => 'Contact Place', 'Action Code' => 'Action Code',
+        'Followup Date' => 'Followup Date', 'Action Amount' => 'Action Amount', 'Contact Mode' => 'Contact Mode',
+        'Contact No' => 'Contact No', 'Agency Id' => 'Agency Id', 'Total EMI' => 'Total  EMI',
+        'TCO/FOS Name' => 'TCO/FOS Name', 'Finance' => 'Finance', 'Product' => 'Product',
+    ];
+
+    /** Excel / CSV of the Follow-up List in the LIST_COLUMNS layout (every row the filters match). */
+    private function downloadList(Request $request, $query)
+    {
+        $keys = array_keys(self::LIST_COLUMNS);
+        $heads = array_values(self::LIST_COLUMNS);
+        $name = 'Followup_List_' . now()->format('Ymd_His');
+        $line = fn (array $row) => array_map(function ($k) use ($row) {
+            $v = $row[$k] ?? null;
+
+            return is_string($v) && preg_match('/^[=+\-@]/', $v) && ! is_numeric($v) ? "'" . $v : $v; // formula-injection guard
+        }, $keys);
+
+        if ($request->query('download') === 'csv') {
+            return response()->streamDownload(function () use ($query, $heads, $line) {
+                $out = fopen('php://output', 'w');
+                fwrite($out, "\xEF\xBB\xBF");
+                fputcsv($out, $heads);
+                $query->chunk(500, function ($chunk) use ($out, $line) {
+                    foreach ($this->feedbackRows($chunk) as $row) {
+                        fputcsv($out, $line($row));
+                    }
+                });
+                fclose($out);
+            }, $name . '.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+        }
+
+        $book = new \App\Support\SimpleXlsx('followup-list', $heads);
+        $query->chunk(500, function ($chunk) use ($book, $line) {
+            foreach ($this->feedbackRows($chunk) as $row) {
+                $book->addRow($line($row));
+            }
+        });
+        $tmp = tempnam(sys_get_temp_dir(), 'fl');
+        $book->save($tmp);
+
+        return response()->download($tmp, $name . '.xlsx', [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ])->deleteFileAfterSend(true);
+    }
+
+    /** Status tabs of the Visit Response page. */
+    public const FEEDBACK_TABS = ['overdue' => ['Overdue', 'danger'], 'today' => ['Today', 'warning'], 'upcoming' => ['Upcoming', 'info'], 'completed' => ['Completed', 'success']];
+
+    /** Narrow a follow-up query to one tab (overdue / today / upcoming / completed). */
+    private function applyFeedbackTab($q, ?string $tab)
+    {
+        return match ($tab) {
+            'overdue' => $q->overdue(),
+            'today' => $q->dueToday(),
+            'upcoming' => $q->pending()->whereDate('due_date', '>', today()),
+            'completed' => $q->where('status', 'completed'),
+            default => $q,
+        };
+    }
+
+    public function feedbackQuery(Request $request, bool $withTab = true)
     {
         // Filters: Loan No, From / To date and Contact Mode. With no dates / status given, every feedback is included
         $from = $request->input('from') ?: ($request->filled('to') ? '1900-01-01' : null); // only a To date = everything up to it
@@ -316,6 +422,7 @@ class FollowUpController extends Controller implements HasMiddleware
         return FollowUp::query()
             ->whereIn('case_id', CollectionCase::visibleTo($request->user())->select('id'))
             ->when($status !== 'all', fn ($q) => $q->where('status', $status))
+            ->when($withTab && array_key_exists((string) $request->input('tab'), self::FEEDBACK_TABS), fn ($q) => $this->applyFeedbackTab($q, $request->input('tab')))
             ->when($from, fn ($q) => $q->whereRaw("{$day} BETWEEN ? AND ?", [$from, $to ?: $from]))
             ->when($request->filled('employee_id'), fn ($q) => $q->where('employee_id', $request->employee_id))
             ->when(array_key_exists((string) $request->input('mode'), self::FEEDBACK_MODES), fn ($q) => $q->where('mode', $request->input('mode')))
@@ -372,7 +479,8 @@ class FollowUpController extends Controller implements HasMiddleware
                 'Visit Date' => $f->status === 'completed' ? $date($this->feedbackDay($f)) : null,
                 'Person Contacted' => $person,
                 'Contact Place' => null, // not recorded anywhere yet
-                'Action Code' => $f->ptp_sub_code ?: (self::ACTION_CODES[$f->outcome] ?? null),
+                // the PTP Master description in simple English (e.g. WRONG NUMBER) is shown instead of the short code; falls back to the code when there is no master row
+                'Action Code' => trim((string) $f->ptpMaster?->remarks) ?: ($f->ptp_sub_code ?: (self::ACTION_CODES[$f->outcome] ?? null)),
                 'Remark' => trim($note) ?: null,
                 'Followup Date' => $date($nextDay),
                 'Action Amount' => $f->promise_amount,
@@ -407,7 +515,19 @@ class FollowUpController extends Controller implements HasMiddleware
 
     public function feedback(Request $request)
     {
+        // Visit Response / Call Response pages: one contact mode only, one status tab at a time (default: Completed = the responses)
+        $responseMode = $request->route('callOnly') ? 'call' : ($request->route('visitOnly') ? 'visit' : null);
+        $visitOnly = $responseMode !== null; // "response page" flag used by the view for tabs and titles
+        if ($visitOnly) {
+            $request->merge(['mode' => $responseMode, 'tab' => array_key_exists((string) $request->input('tab'), self::FEEDBACK_TABS) || $request->input('tab') === 'all' ? $request->input('tab') : 'completed']);
+        }
         $query = $this->feedbackQuery($request);
+        $tabCounts = [];
+        if ($visitOnly) {
+            foreach (array_keys(self::FEEDBACK_TABS) as $t) {
+                $tabCounts[$t] = $this->applyFeedbackTab($this->feedbackQuery($request, false)->reorder(), $t)->count();
+            }
+        }
         $page = (clone $query)->paginate(50)->withQueryString();
 
         // Loan No dropdown: every loan that has feedback (limited to the cases this user may see)
@@ -419,9 +539,15 @@ class FollowUpController extends Controller implements HasMiddleware
 
         return view('followups.feedback', [
             'loanNos' => $loanNos,
+            'visitOnly' => $visitOnly,
+            'responseMode' => $responseMode,
+            'tab' => $request->input('tab'),
+            'tabCounts' => $tabCounts,
             'headings' => self::FEEDBACK_HEADINGS,
             'modes' => self::FEEDBACK_MODES,
             'rows' => $this->feedbackRows($page->getCollection()),
+            'items' => $page->items(), // the follow-ups behind each row, same order (for the Edit button)
+            'columns' => $visitOnly ? self::LIST_COLUMNS : array_combine(self::FEEDBACK_HEADINGS, self::FEEDBACK_HEADINGS),
             'paginator' => $page,
             'count' => (clone $query)->count(),
             'actionCodes' => self::ACTION_CODES,

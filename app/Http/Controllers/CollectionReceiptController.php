@@ -36,7 +36,8 @@ class CollectionReceiptController extends Controller implements HasMiddleware
             ->when($request->filled('search'), function ($q) use ($request) {
                 $term = '%' . trim($request->search) . '%';
                 $q->where(fn ($w) => $w->where('receipt_no', 'like', $term)
-                    ->orWhereHas('case', fn ($c) => $c->where('case_no', 'like', $term)->orWhere('loan_account_no', 'like', $term)->orWhere('customer_name', 'like', $term)));
+                    ->orWhere('approved_by_name', 'like', $term)
+                    ->orWhereHas('case', fn ($c) => $c->where('case_no', 'like', $term)->orWhere('loan_account_no', 'like', $term)->orWhere('customer_name', 'like', $term)->orWhere('mobile', 'like', $term)));
             })
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status))
             ->when($request->filled('mode'), fn ($q) => $q->where('mode', $request->mode))
@@ -142,6 +143,7 @@ class CollectionReceiptController extends Controller implements HasMiddleware
     public function verify(Request $request, CollectionReceipt $receipt)
     {
         $this->authorizeCase($receipt->case);
+        $data = $this->approvalInput($request);
 
         if ($receipt->status !== 'pending') {
             return back()->withErrors(['receipt' => 'Only pending receipts can be verified.']);
@@ -152,12 +154,43 @@ class CollectionReceiptController extends Controller implements HasMiddleware
             return back()->withErrors(['receipt' => "{$receipt->receipt_no} exceeds the case's remaining balance (other receipts were verified first). Reject it or correct the case amount."]);
         }
 
-        DB::transaction(function () use ($receipt, $case, $request) {
-            $receipt->update(['status' => 'verified', 'verified_by' => $request->user()->id, 'verified_at' => now()]);
-            $case->refreshPaymentStatus();
-        });
+        $this->approveReceipt($receipt, $case, $request, $data);
 
         return back()->with('success', "{$receipt->receipt_no} verified.");
+    }
+
+    /** Optional extras on every approval: who approved (free text) and an explicit case status. */
+    private function approvalInput(Request $request): array
+    {
+        return $request->validate([
+            'approved_by_name' => ['nullable', 'string', 'max:120'],
+            'case_status' => ['nullable', Rule::in(array_keys(CollectionCase::STATUSES))],
+        ]);
+    }
+
+    /**
+     * Approve one receipt. Manager and TCO (tele caller) approve the same receipt record, so an approval by either is
+     * visible to both. Records who approved, then re-derives the case status from payments; a "case status"
+     * (Stable / Rollback / Normal / Unpaid) chosen at approval overrides it.
+     */
+    private function approveReceipt(CollectionReceipt $receipt, CollectionCase $case, Request $request, array $data): void
+    {
+        $user = $request->user();
+        $default = Employee::where('user_id', $user->id)->value('name_as_per_aadhaar') ?: $user->name;
+        $name = trim((string) ($data['approved_by_name'] ?? '')) ?: $default;
+
+        DB::transaction(function () use ($receipt, $case, $user, $name, $data) {
+            $receipt->update([
+                'status' => 'verified', 'verified_by' => $user->id, 'verified_at' => now(),
+                'approved_by_name' => $name,
+                'approved_by_role' => $user->getRoleNames()->first(),
+            ]);
+            $case->refreshPaymentStatus();
+
+            if (! empty($data['case_status'])) {
+                $case->update(['status' => $data['case_status']]);
+            }
+        });
     }
 
     public function reject(Request $request, CollectionReceipt $receipt)
@@ -221,6 +254,17 @@ class CollectionReceiptController extends Controller implements HasMiddleware
             ->when($request->filled('finance_name'), fn ($q) => $q->whereHas('case', fn ($c) => $c->where('finance_name', $request->finance_name)))
             ->when($request->filled('product'), fn ($q) => $q->whereHas('case', fn ($c) => $c->where('product', $request->product)))
             ->when($request->filled('loan_no'), fn ($q) => $q->whereHas('case', fn ($c) => $c->where('loan_account_no', 'like', '%' . trim($request->loan_no) . '%')))
+            ->when($request->filled('bucket'), fn ($q) => $q->whereHas('case', fn ($c) => $c->where('bucket', $request->bucket)))
+            ->when($request->filled('case_status'), fn ($q) => $q->whereHas('case', fn ($c) => $c->where('status', $request->case_status)))
+            ->when($request->filled('branch_id'), fn ($q) => $q->whereHas('case', fn ($c) => $c->where('branch_id', $request->branch_id)))
+            ->when($request->filled('collection_mode'), fn ($q) => $q->where('collection_mode', $request->collection_mode))
+            ->when($request->filled('receipt_type'), fn ($q) => $q->where('receipt_type', $request->receipt_type))
+            ->when($request->filled('approved_by'), function ($q) use ($request) {
+                $term = '%' . trim($request->approved_by) . '%';
+                $q->where(fn ($w) => $w->where('approved_by_name', 'like', $term)->orWhereHas('verifier', fn ($u) => $u->where('name', 'like', $term)));
+            })
+            ->when($request->filled('amount_min'), fn ($q) => $q->where('amount', '>=', (float) $request->amount_min))
+            ->when($request->filled('amount_max'), fn ($q) => $q->where('amount', '<=', (float) $request->amount_max))
             ->with(['case.currentFos.employee', 'case.currentTco.employee', 'case.productManager', 'case.branch', 'collector', 'creator', 'verifier']);
     }
 
@@ -230,6 +274,9 @@ class CollectionReceiptController extends Controller implements HasMiddleware
             'finances' => \App\Models\EmployeeOfficeDetail::FINANCES,
             'products' => \App\Models\EmployeeOfficeDetail::PRODUCTS,
             'staff' => Employee::ofType(['FOS', 'TCO'])->orderBy('name_as_per_aadhaar')->get(['id', 'name_as_per_aadhaar']),
+            'buckets' => CollectionCase::whereNotNull('bucket')->where('bucket', '!=', '')->distinct()->orderBy('bucket')->pluck('bucket'),
+            'branches' => \App\Models\Branch::orderBy('name')->get(['id', 'name']),
+            'caseStatuses' => CollectionCase::STATUSES,
         ];
     }
 
@@ -240,8 +287,12 @@ class CollectionReceiptController extends Controller implements HasMiddleware
         $request->request->remove('status');
         $query = $this->listQuery($request, 'pending');
 
+        $page = (clone $query)->orderBy('collected_on')->orderBy('id')->paginate(50)->withQueryString();
+
         return view('collections.pending', $this->listFilters() + [
-            'receipts' => (clone $query)->orderBy('collected_on')->orderBy('id')->paginate(50)->withQueryString(),
+            'receipts' => $page,
+            'rows' => $page->getCollection()->map(fn ($r) => ['id' => $r->id, 'case_id' => $r->case_id, 'cells' => $this->pendingRow($r)]),
+            'headings' => array_keys($this->pendingRow(new CollectionReceipt())),
             'total' => (clone $query)->sum('amount'),
             'count' => (clone $query)->count(),
         ]);
@@ -270,29 +321,71 @@ class CollectionReceiptController extends Controller implements HasMiddleware
         ]);
     }
 
+    /** File formats the Approval / Pending sheets can be downloaded in: ?format= */
+    private const SHEET_FORMATS = ['xlsx', 'csv', 'tsv', 'json'];
+
     /**
      * Download of the Pending Approval / Approval sheets: every receipt the filters match (not just the page on screen),
      * with the same columns as the Collection Approval screen. ?status = pending | verified | rejected | all.
+     * ?format = xlsx (default) | csv | tsv | json.
      */
     public function sheet(Request $request)
     {
-        $request->validate(['status' => ['nullable', 'in:pending,verified,rejected,all']]);
+        $request->validate([
+            'status' => ['nullable', 'in:pending,verified,rejected,all'],
+            'format' => ['nullable', Rule::in(self::SHEET_FORMATS)],
+        ]);
         $status = $request->input('status', 'pending');
+        $format = $request->input('format', 'xlsx');
         $request->query->remove('status');
         $request->request->remove('status');
 
         $query = $this->listQuery($request, $status === 'all' ? null : $status)->reorder()->orderBy('collection_receipts.id');
-        // the Approval Sheet (approved receipts) uses the Approved_Collection layout; Pending / Rejected / all keep the screen layout
-        $rowOf = $status === 'verified' ? fn ($r) => $this->approvedRow($r) : fn ($r) => $this->approvalRow($r);
+        // Approval Sheet = Approved Collection layout, Pending sheet = Pending for Approval layout; Rejected / all keep the screen layout
+        $rowOf = match ($status) {
+            'verified' => fn ($r) => $this->approvedRow($r),
+            'pending' => fn ($r) => $this->pendingRow($r),
+            default => fn ($r) => $this->approvalRow($r),
+        };
         $headings = array_keys($rowOf(new CollectionReceipt()));
         $name = ['pending' => 'Pending_Approval_Sheet', 'verified' => 'Approval_Sheet', 'rejected' => 'Rejected_Sheet', 'all' => 'Collection_Sheet'][$status] . '_' . now()->format('Ymd_His');
 
+        $feed = function (\Closure $push) use ($query, $rowOf) {
+            $query->chunkById(500, function ($chunk) use ($push, $rowOf) {
+                foreach ($chunk as $r) {
+                    $push(array_values($rowOf($r)));
+                }
+            }, 'collection_receipts.id', 'id');
+        };
+        // spreadsheet formula injection guard for the text formats
+        $safe = fn ($v) => (is_string($v) && preg_match('/^[=+\-@]/', $v) && ! is_numeric($v)) ? "'" . $v : $v;
+
+        if ($format === 'csv' || $format === 'tsv') {
+            $delim = $format === 'tsv' ? "\t" : ',';
+
+            return response()->streamDownload(function () use ($feed, $headings, $delim, $safe) {
+                $out = fopen('php://output', 'w');
+                fwrite($out, "\xEF\xBB\xBF"); // BOM so Excel reads UTF-8 correctly
+                fputcsv($out, $headings, $delim);
+                $feed(fn (array $row) => fputcsv($out, array_map($safe, $row), $delim));
+                fclose($out);
+            }, $name . '.' . $format, ['Content-Type' => $format === 'tsv' ? 'text/tab-separated-values; charset=UTF-8' : 'text/csv; charset=UTF-8']);
+        }
+
+        if ($format === 'json') {
+            return response()->streamDownload(function () use ($feed, $headings) {
+                echo '[';
+                $first = true;
+                $feed(function (array $row) use (&$first, $headings) {
+                    echo ($first ? '' : ',') . "\n" . json_encode(array_combine($headings, $row), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+                    $first = false;
+                });
+                echo "\n]";
+            }, $name . '.json', ['Content-Type' => 'application/json; charset=UTF-8']);
+        }
+
         $book = new \App\Support\SimpleXlsx($status === 'pending' ? 'pending-approval' : 'approval', $headings);
-        $query->chunkById(500, function ($chunk) use ($book, $rowOf) {
-            foreach ($chunk as $r) {
-                $book->addRow(array_values($rowOf($r)));
-            }
-        }, 'collection_receipts.id', 'id');
+        $feed(fn (array $row) => $book->addRow($row));
         $tmp = tempnam(sys_get_temp_dir(), 'sheet');
         $book->save($tmp);
 
@@ -309,6 +402,8 @@ class CollectionReceiptController extends Controller implements HasMiddleware
             'receipt_ids' => ['required', 'array', 'min:1'],
             'receipt_ids.*' => ['integer'],
             'remarks' => ['required_if:action,reject', 'nullable', 'string', 'max:255'],
+            'approved_by_name' => ['nullable', 'string', 'max:120'],
+            'case_status' => ['nullable', Rule::in(array_keys(CollectionCase::STATUSES))],
         ], [
             'receipt_ids.required' => 'Tick at least one receipt.',
             'remarks.required_if' => 'Give a reason for rejecting the receipts.',
@@ -339,10 +434,7 @@ class CollectionReceiptController extends Controller implements HasMiddleware
 
                 continue;
             }
-            DB::transaction(function () use ($receipt, $case, $request) {
-                $receipt->update(['status' => 'verified', 'verified_by' => $request->user()->id, 'verified_at' => now()]);
-                $case->refreshPaymentStatus();
-            });
+            $this->approveReceipt($receipt, $case, $request, $data);
             $done++;
         }
 
@@ -365,12 +457,13 @@ class CollectionReceiptController extends Controller implements HasMiddleware
         }
         $query = $this->listQuery($request, null);
         $paginator = (clone $query)->orderBy('collected_on')->orderBy('id')->paginate(50)->withQueryString();
-        $rows = $paginator->getCollection()->map(fn ($r) => ['id' => $r->id, 'pending' => $r->status === 'pending', 'cells' => $this->approvalRow($r)]);
+        $rowOf = $request->input('status') === 'pending' ? fn ($r) => $this->pendingRow($r) : fn ($r) => $this->approvalRow($r);
+        $rows = $paginator->getCollection()->map(fn ($r) => ['id' => $r->id, 'pending' => $r->status === 'pending', 'cells' => $rowOf($r)]);
 
         return view('collections.approval', $this->listFilters() + [
             'paginator' => $paginator,
             'rows' => $rows,
-            'headings' => array_keys($this->approvalRow(new CollectionReceipt())),
+            'headings' => array_keys($rowOf(new CollectionReceipt())),
             'total' => (clone $query)->sum('amount'),
             'count' => (clone $query)->count(),
             'statusFilter' => $request->input('status', 'all'),
@@ -378,31 +471,60 @@ class CollectionReceiptController extends Controller implements HasMiddleware
     }
 
     /** Columns of the admin approval screen, in display order. */
-    /** Approved Collection list / sheet (Approved_Collection.xlsx layout): same columns, same order. */
+    /** Approved Collection list / sheet: the agreed 20 columns, in this order. Trid = receipt id; Loan Total Amount = amount to recover on the case. */
     private function approvedRow(CollectionReceipt $r): array
     {
         $c = $r->case;
         $d = fn ($v) => $v?->format('d-m-Y');
-        $pm = $c?->productManager;
 
         return [
             'Loan No' => $c?->loan_account_no ?: $c?->case_no,
             'Customer Name' => $c?->customer_name,
             'Finance' => $c?->finance_name,
             'Product' => $c?->product,
+            'Approval' => ['verified' => 'Approved', 'pending' => 'Pending', 'rejected' => 'Rejected'][$r->status] ?? ucfirst((string) $r->status),
+            'Case Status' => CollectionCase::STATUSES[$c?->status] ?? $c?->status,
+            'Payment Mode' => CollectionReceipt::MODES[$r->mode] ?? $r->mode,
+            'Loan Bucket' => $c?->bucket,
+            'Paid Amount' => $r->amount,
+            'Total EMI' => $r->total_emi,
+            'CBC' => $r->cbc_amount,
+            'LPP' => $r->lpp_amount,
+            'Loan Pos' => $c?->pos_amount,
+            'Collection Mode' => CollectionReceipt::COLLECTION_MODES[$r->collection_mode] ?? $r->collection_mode,
+            'Trid' => $r->id,
+            'FOS Name' => $r->collector?->name_as_per_aadhaar ?: $c?->currentFos?->employee?->name_as_per_aadhaar,
+            'Receipt No' => $r->receipt_no,
+            'Receipt Date' => $d($r->collected_on),
+            'Loan Total Amount' => $c?->outstanding_amount,
+            'Approved By' => $r->approved_by_name ?: $r->verifier?->name,
+        ];
+    }
+
+    /** Pending for Approval list / sheet: the agreed 39 columns, in this order. */
+    private function pendingRow(CollectionReceipt $r): array
+    {
+        $c = $r->case;
+        $d = fn ($v) => $v?->format('d-m-Y');
+
+        return [
+            'Loan No' => $c?->loan_account_no ?: $c?->case_no,
+            'Customer Name' => $c?->customer_name,
+            'Finance' => $c?->finance_name,
+            'Product' => $c?->product,
+            'Approval' => ['verified' => 'Approved', 'pending' => 'Pending', 'rejected' => 'Rejected'][$r->status] ?? ucfirst((string) $r->status),
             'Collection Mode' => CollectionReceipt::COLLECTION_MODES[$r->collection_mode] ?? $r->collection_mode,
             'Payment Mode' => CollectionReceipt::MODES[$r->mode] ?? $r->mode,
             'Online Mode' => CollectionReceipt::ONLINE_MODES[$r->online_mode] ?? $r->online_mode,
             'Loan Bucket' => $c?->bucket,
-            'Approval' => ['verified' => 'Approved', 'pending' => 'Pending', 'rejected' => 'Rejected'][$r->status] ?? ucfirst((string) $r->status),
+            'Paid Amount' => $r->amount,
             'FOS Name' => $r->collector?->name_as_per_aadhaar ?: $c?->currentFos?->employee?->name_as_per_aadhaar,
             'Total EMI' => $r->total_emi,
             'CBC' => $r->cbc_amount,
             'LPP' => $r->lpp_amount,
-            'Other Amonut' => $r->other_amount,
+            'Other Amount' => $r->other_amount,
             'FC Amount' => $r->fc_amount,
             'Settl. Amount' => $r->settlement_amount,
-            'Paid Amount' => $r->amount,
             'Re-Enter Amount' => $r->loan_reenter_amount,
             'Cheque Dd Date' => $d($r->cheque_date),
             'Cheque Dd No' => $r->cheque_no ?: ($r->mode === 'cheque' ? $r->reference_no : null),
@@ -424,8 +546,6 @@ class CollectionReceiptController extends Controller implements HasMiddleware
             'Repo Team' => $r->repo_team,
             'Vehicle Handover' => $r->vehicle_handover === null ? null : ($r->vehicle_handover ? 'Yes' : 'No'),
             'Remarks' => $r->remarks,
-            'Branch Name' => $c?->branch?->name,
-            'Product Manager' => $pm ? trim($pm->employee_id . '  ' . $pm->name_as_per_aadhaar) : null,
             'Loan Pos' => $c?->pos_amount,
         ];
     }
@@ -475,6 +595,7 @@ class CollectionReceiptController extends Controller implements HasMiddleware
             'Loan Pos' => $c?->pos_amount,
             'No Emi' => $r->no_of_emi,
             'Receipt Type' => CollectionReceipt::RECEIPT_TYPES[$r->receipt_type] ?? $r->receipt_type,
+            'Approved By' => $r->approved_by_name ?: $r->verifier?->name,
         ];
     }
 

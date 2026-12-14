@@ -43,9 +43,9 @@ class AllocationSubTabsTest extends TestCase
         $this->tco2 = $mk('T2', 'Gita Tco', 'TCO');
 
         $this->case = CollectionCase::create(['case_no' => 'L1', 'loan_account_no' => 'L1', 'customer_name' => 'Amit Kumar', 'finance_name' => 'HDFC',
-            'product' => 'CC', 'outstanding_amount' => 1000, 'dpd' => 10, 'status' => 'open', 'created_by' => $this->user->id]);
+            'product' => 'CC', 'outstanding_amount' => 1000, 'dpd' => 10, 'status' => 'unpaid', 'created_by' => $this->user->id]);
         $other = CollectionCase::create(['case_no' => 'L2', 'loan_account_no' => 'L2', 'customer_name' => 'Zed Other', 'finance_name' => 'BAJAJ',
-            'product' => 'PL', 'outstanding_amount' => 500, 'dpd' => 45, 'status' => 'open', 'created_by' => $this->user->id]);
+            'product' => 'PL', 'outstanding_amount' => 500, 'dpd' => 45, 'status' => 'unpaid', 'created_by' => $this->user->id]);
         foreach ([[$this->case, $this->fos, 'FOS'], [$this->case, $this->tco, 'TCO'], [$other, $this->fos2, 'FOS']] as [$c, $e, $t]) {
             CaseAllocation::create(['case_id' => $c->id, 'employee_id' => $e->id, 'role_type' => $t, 'allocated_by' => $this->user->id, 'allocated_at' => now()]);
         }
@@ -141,7 +141,7 @@ class AllocationSubTabsTest extends TestCase
     public function test_allocation_download_primary_and_cc(): void
     {
         $cc = CollectionCase::create(['case_no' => 'L3', 'loan_account_no' => 'L3', 'customer_name' => 'Card Holder', 'finance_name' => 'HDFC',
-            'product' => 'CC', 'outstanding_amount' => 700, 'dpd' => 5, 'status' => 'open', 'created_by' => $this->user->id]);
+            'product' => 'CC', 'outstanding_amount' => 700, 'dpd' => 5, 'status' => 'unpaid', 'created_by' => $this->user->id]);
         CaseAllocation::create(['case_id' => $cc->id, 'employee_id' => $this->fos->id, 'role_type' => 'FOS', 'allocated_by' => $this->user->id, 'allocated_at' => now()]);
 
         $this->get('/allocations/download')->assertOk()->assertSee('Primary Report')->assertSee('CC Report')->assertSee('Download');
@@ -178,9 +178,9 @@ class AllocationSubTabsTest extends TestCase
     public function test_list_shows_cases_without_mapping(): void
     {
         CollectionCase::create(['case_no' => 'L9', 'loan_account_no' => 'L9', 'customer_name' => 'Nobody Mapped', 'finance_name' => 'HDFC',
-            'product' => 'PL', 'outstanding_amount' => 100, 'dpd' => 1, 'status' => 'open', 'created_by' => $this->user->id]);
+            'product' => 'PL', 'outstanding_amount' => 100, 'dpd' => 1, 'status' => 'unpaid', 'created_by' => $this->user->id]);
         $fosOnly = CollectionCase::create(['case_no' => 'L10', 'loan_account_no' => 'L10', 'customer_name' => 'Fos Only', 'finance_name' => 'HDFC',
-            'product' => 'PL', 'outstanding_amount' => 100, 'dpd' => 1, 'status' => 'open', 'created_by' => $this->user->id]);
+            'product' => 'PL', 'outstanding_amount' => 100, 'dpd' => 1, 'status' => 'unpaid', 'created_by' => $this->user->id]);
         CaseAllocation::create(['case_id' => $fosOnly->id, 'employee_id' => $this->fos->id, 'role_type' => 'FOS', 'allocated_by' => $this->user->id, 'allocated_at' => now()]);
 
         $this->get('/allocations/list')->assertOk()->assertDontSee('Nobody Mapped')->assertSee('Fos Only');
