@@ -300,6 +300,19 @@
                                                             </button>
                                                         @endif
 
+                                                        {{-- Change Password Button (every employee with a login) --}}
+                                                        @if(
+                                                            $employee->user_id
+                                                            && $employee->user
+                                                            && auth()->user()->can('employee_logins.create')
+                                                            && (!$employee->user->hasAnyRole(['Super Admin', 'Agency Owner']) || auth()->user()->hasRole('Super Admin'))
+                                                        )
+                                                            <button type="button" class="btn btn-sm btn-outline-warning" data-bs-toggle="modal"
+                                                                data-bs-target="#changePassword{{ $employee->id }}" title="Change Password">
+                                                                <i class="bi bi-shield-lock"></i>
+                                                            </button>
+                                                        @endif
+
                                                         {{-- View --}}
                                                         <a href="{{ route('employees.show', $employee->id) }}"
                                                             class="btn btn-sm btn-light border" title="View">
@@ -468,7 +481,7 @@
                                             Temporary Password
                                         </label>
 
-                                        <input type="password" name="password" class="form-control" minlength="8"
+                                        <input type="password" name="password" class="form-control" minlength="6"
                                             autocomplete="new-password" required>
 
                                     </div>
@@ -480,7 +493,7 @@
                                             Confirm Password
                                         </label>
 
-                                        <input type="password" name="password_confirmation" class="form-control" minlength="8"
+                                        <input type="password" name="password_confirmation" class="form-control" minlength="6"
                                             autocomplete="new-password" required>
 
                                     </div>
@@ -558,11 +571,11 @@
                                     </div>
                                     <div class="mb-3">
                                         <label class="form-label">New Password <span class="text-muted">(leave blank to keep the current password)</span></label>
-                                        <input type="password" name="password" class="form-control" minlength="8" autocomplete="new-password">
+                                        <input type="password" name="password" class="form-control" minlength="6" autocomplete="new-password">
                                     </div>
                                     <div class="mb-3">
                                         <label class="form-label">Confirm New Password</label>
-                                        <input type="password" name="password_confirmation" class="form-control" minlength="8" autocomplete="new-password">
+                                        <input type="password" name="password_confirmation" class="form-control" minlength="6" autocomplete="new-password">
                                     </div>
                                     <div class="form-check form-switch">
                                         <input class="form-check-input" type="checkbox" name="is_active" value="1" id="loginActive{{ $employee->id }}" {{ $u->is_active ? 'checked' : '' }}>
@@ -572,6 +585,46 @@
                                 <div class="modal-footer">
                                     <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Cancel</button>
                                     <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg me-1"></i> Save Login</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            @endif
+        @endforeach
+
+        {{-- Change Password Modals: Outside the Table --}}
+        @foreach($employees as $employee)
+            @if(
+                $employee->user_id
+                && $employee->user
+                && auth()->user()->can('employee_logins.create')
+                && (!$employee->user->hasAnyRole(['Super Admin', 'Agency Owner']) || auth()->user()->hasRole('Super Admin'))
+            )
+                <div class="modal fade" id="changePassword{{ $employee->id }}" tabindex="-1" aria-hidden="true">
+                    <div class="modal-dialog">
+                        <div class="modal-content">
+                            <form method="POST" action="{{ route('employee-logins.password', $employee->id) }}">
+                                @csrf
+                                @method('PUT')
+                                <div class="modal-header">
+                                    <h5 class="modal-title">Change Password &mdash; {{ $employee->name_as_per_aadhaar }}</h5>
+                                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                                </div>
+                                <div class="modal-body">
+                                    <div class="mb-3">
+                                        <label class="form-label">New Password <span class="text-muted">(min 6 characters)</span></label>
+                                        <input type="password" name="password" class="form-control" minlength="6" autocomplete="new-password" required>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label">Confirm New Password</label>
+                                        <input type="password" name="password_confirmation" class="form-control" minlength="6" autocomplete="new-password" required>
+                                    </div>
+                                    <div class="alert alert-warning mb-0">The employee will be signed out of all other sessions.</div>
+                                </div>
+                                <div class="modal-footer">
+                                    <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Cancel</button>
+                                    <button type="submit" class="btn btn-warning"><i class="bi bi-shield-lock me-1"></i> Change Password</button>
                                 </div>
                             </form>
                         </div>

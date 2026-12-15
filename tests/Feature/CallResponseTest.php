@@ -11,7 +11,7 @@ class CallResponseTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_call_response_and_visit_response_each_show_only_their_own_mode_and_are_in_the_menu(): void
+    public function test_call_response_and_visit_response_each_show_only_their_own_mode(): void
     {
         $this->seed([PermissionSeeder::class, RolePermissionSeeder::class]);
         $admin = User::factory()->create();
@@ -25,8 +25,7 @@ class CallResponseTest extends TestCase
 
         $r = $this->get(route('follow-ups.call-response'))->assertOk();
         $r->assertSee('Call Response')->assertSee('LN-CALL1')->assertDontSee('LN-VISIT1')
-            ->assertSee('name="from"', false)->assertSee('name="finance_name"', false)->assertSee('name="product"', false)
-            ->assertSee(route('follow-ups.visit-response'), false)->assertSee(route('follow-ups.call-response'), false);
+            ->assertSee('name="from"', false)->assertSee('name="finance_name"', false)->assertSee('name="product"', false);
         $this->get(route('follow-ups.call-response', ['mode' => 'visit']))->assertDontSee('LN-VISIT1'); // mode cannot be overridden
         $this->get(route('follow-ups.call-response', ['finance_name' => 'FinY']))->assertDontSee('LN-CALL1');
 

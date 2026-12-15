@@ -34,7 +34,7 @@ class ReceiptApprovedByTest extends TestCase
         $this->assertSame('verified', $r->status);
         $this->assertSame('Ravi Kumar', $r->approved_by_name);
         $this->assertSame('TCO', $r->approved_by_role);
-        $this->assertSame('stable', $r->case->fresh()->status);
+        $this->assertSame('unpaid', $r->case->fresh()->status); // never changed automatically
 
         $admin = User::factory()->create(['name' => 'Boss']);
         $admin->assignRole('Manager');
@@ -59,9 +59,9 @@ class ReceiptApprovedByTest extends TestCase
         $this->assertSame('Team Lead', $b->fresh()->approved_by_name);
         $this->assertSame('rollback', $b->case->fresh()->status);
 
-        $full = $this->receipt(1000); // auto: fully paid -> Normal; an explicit choice always wins
+        $full = $this->receipt(1000); // no automatic status: stays Unpaid unless chosen
         $this->actingAs($admin)->post(route('collections.verify', $full))->assertSessionHasNoErrors();
-        $this->assertSame('normal', $full->case->fresh()->status);
+        $this->assertSame('unpaid', $full->case->fresh()->status);
         $full2 = $this->receipt(1000);
         $this->actingAs($admin)->post(route('collections.verify', $full2), ['case_status' => 'rollback'])->assertSessionHasNoErrors();
         $this->assertSame('rollback', $full2->case->fresh()->status);
@@ -76,7 +76,7 @@ class ReceiptApprovedByTest extends TestCase
         $tco = User::factory()->create();
         $tco->assignRole('TCO');
         $this->receipt();
-        $this->actingAs($tco)->get(route('collections.approval'))->assertOk()->assertSee('Approved by (name)')->assertSee('Case status: auto');
+        $this->actingAs($tco)->get(route('collections.approval'))->assertOk()->assertSee('Approved by (name)')->assertSee('Case status: keep current');
         $this->actingAs($tco)->get(route('collections.pending'))->assertOk()->assertSee('Approved by (name)');
     }
 

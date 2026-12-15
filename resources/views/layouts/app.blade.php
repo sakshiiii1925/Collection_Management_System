@@ -53,9 +53,15 @@
                     <a href="{{ route('allocations.download') }}" class="menu-item {{ request()->routeIs('allocations.download*') ? 'active' : '' }}">
                         <i class="bi bi-download"></i><span>TCO Allocation Download</span></a>
                     @endcan
+                    @canany(['allocations.import', 'allocations.assign'])
+                    <a href="{{ route('allocations.import') }}" class="menu-item {{ request()->routeIs('allocations.import*') ? 'active' : '' }}">
+                        <i class="bi bi-upload"></i><span>Allocation Data Upload</span></a>
+                    @endcanany
                     @can('collections.verify')
-                    <a href="{{ route('collections.approval') }}" class="menu-item {{ request()->routeIs('collections.approval') ? 'active' : '' }}">
-                        <i class="bi bi-patch-check"></i><span>Collection Approval</span></a>
+                    <a href="{{ route('collections.pending') }}" class="menu-item {{ request()->routeIs('collections.pending') ? 'active' : '' }}">
+                        <i class="bi bi-patch-check"></i><span>Pending for Approval</span></a>
+                    <a href="{{ route('collections.approval', ['status' => 'verified']) }}" class="menu-item {{ request()->routeIs('collections.approval') && request('status', 'pending') !== 'pending' ? 'active' : '' }}">
+                        <i class="bi bi-clipboard-check"></i><span>Collection Approval</span></a>
                     @endcan
                     <a href="{{ route('password.change') }}" class="menu-item {{ request()->routeIs('password.change*') ? 'active' : '' }}">
                         <i class="bi bi-key"></i><span>Change Password</span></a>
@@ -101,8 +107,10 @@
                     <a href="{{ route('allocations.report') }}" class="{{ request()->routeIs('allocations.report*') ? 'active' : '' }}">Allocation Report (IR)</a>
                     <a href="{{ route('allocations.monthly') }}" class="{{ request()->routeIs('allocations.monthly*') ? 'active' : '' }}">Monthly Allocation</a>
                     <a href="{{ route('allocations.download') }}" class="{{ request()->routeIs('allocations.download*') ? 'active' : '' }}">Allocation Download</a>
-                    @can('allocations.assign')
+                    @canany(['allocations.import', 'allocations.assign'])
                     <a href="{{ route('allocations.import') }}" class="{{ request()->routeIs('allocations.import*') ? 'active' : '' }}">Allocation Data Upload</a>
+                    @endcanany
+                    @can('allocations.assign')
                     <a href="{{ route('allocations.reallocation') }}" class="{{ request()->routeIs('allocations.reallocation') ? 'active' : '' }}">FOS Reallocation</a>
                     <a href="{{ route('allocations.tco-reallocation') }}" class="{{ request()->routeIs('allocations.tco-reallocation') ? 'active' : '' }}">TCO Reallocation</a>
                     <a href="{{ route('allocations.delete') }}" class="{{ request()->routeIs('allocations.delete*') ? 'active' : '' }}">Allocation Delete</a>
@@ -111,16 +119,25 @@
                 @endif
                 @endif
 
+                @php $pmVisitOnly = auth()->user()->hasRole('Product Manager') && !auth()->user()->hasAnyRole(['Super Admin', 'Agency Owner']); @endphp
                 @if(auth()->user()->can('followups.view'))
-                <a href="{{ route('follow-ups.visits') }}" class="menu-item {{ request()->routeIs('follow-ups.*') ? 'active' : '' }}">
+                @php $fuHome = $pmVisitOnly || (!auth()->user()->can('tco.view') && auth()->user()->can('fos.view')) ? 'fos.responses' : (auth()->user()->can('tco.view') ? 'tco.responses' : 'follow-ups.visits'); @endphp
+                <a href="{{ route($fuHome) }}" class="menu-item {{ request()->routeIs('follow-ups.*', 'tco.responses', 'fos.responses') ? 'active' : '' }}">
                     <i class="bi bi-telephone-outbound"></i>
                     <span>Follow-ups</span>
                 </a>
-                @if(request()->routeIs('follow-ups.*'))
+                @if($pmVisitOnly && request()->routeIs('follow-ups.*', 'fos.responses'))
                 <div class="menu-sub">
-                    <a href="{{ route('follow-ups.visits') }}" class="{{ request()->routeIs('follow-ups.visits') ? 'active' : '' }}">List Visit</a>
-                    <a href="{{ route('follow-ups.visit-response') }}" class="{{ request()->routeIs('follow-ups.visit-response') ? 'active' : '' }}">Visit Response</a>
-                    <a href="{{ route('follow-ups.call-response') }}" class="{{ request()->routeIs('follow-ups.call-response') ? 'active' : '' }}">Call Response</a>
+                    <a href="{{ route('fos.responses') }}" class="{{ request()->routeIs('fos.responses') ? 'active' : '' }}">Customer Visit Response</a>
+                </div>
+                @elseif(!$pmVisitOnly && request()->routeIs('follow-ups.*', 'tco.responses', 'fos.responses'))
+                <div class="menu-sub">
+                    @can('tco.view')
+                    <a href="{{ route('tco.responses') }}" class="{{ request()->routeIs('tco.responses') ? 'active' : '' }}">TCO Customer Response</a>
+                    @endcan
+                    @can('fos.view')
+                    <a href="{{ route('fos.responses') }}" class="{{ request()->routeIs('fos.responses') ? 'active' : '' }}">FOS Customer Response</a>
+                    @endcan
                     @can('followups.import')
                     <a href="{{ route('follow-ups.import') }}" class="{{ request()->routeIs('follow-ups.import*') ? 'active' : '' }}">Follow-up Data Upload</a>
                     @endcan
@@ -133,13 +150,17 @@
                     <i class="bi bi-cash-stack"></i>
                     <span>Collection</span>
                 </a>
-                @if(request()->routeIs('collections.*'))
+                @if(request()->routeIs('collections.*') || ($pmVisitOnly && request()->routeIs('fos.product-collection')))
                 <div class="menu-sub">
                     <a href="{{ route('collections.index') }}" class="{{ request()->routeIs('collections.index', 'collections.create', 'collections.pending', 'collections.approved') ? 'active' : '' }}">Collection</a>
                     @can('collections.verify')
                     <a href="{{ route('collections.approval') }}" class="{{ request()->routeIs('collections.approval') ? 'active' : '' }}">Collection Approval</a>
                     @endcan
+                    @if($pmVisitOnly)
+                    <a href="{{ route('fos.product-collection') }}" class="{{ request()->routeIs('fos.product-collection') ? 'active' : '' }}">Product-wise Collection</a>
+                    @else
                     <a href="{{ route('collections.daily') }}" class="{{ request()->routeIs('collections.daily*') ? 'active' : '' }}">Daily Collection List</a>
+                    @endif
                     @can('collections.import')
                     <a href="{{ route('collections.import') }}" class="{{ request()->routeIs('collections.import*') ? 'active' : '' }}">Collection Data Upload</a>
                     @endcan
@@ -149,20 +170,20 @@
 
                 {{-- Customer Response: its own sidebar item (not under TCO / FOS Management) --}}
                 @php $bothResp = auth()->user()->can('tco.view') && auth()->user()->can('fos.view'); @endphp
-                @if(auth()->user()->can('tco.view'))
+                @if(auth()->user()->can('tco.view') && !auth()->user()->can('followups.view'))
                 <a href="{{ route('tco.responses') }}" class="menu-item {{ request()->routeIs('tco.responses') ? 'active' : '' }}">
                     <i class="bi bi-chat-dots"></i>
                     <span>{{ $bothResp ? 'TCO Customer Response' : 'Customer Response' }}</span>
                 </a>
                 @endif
-                @if(auth()->user()->can('fos.view'))
+                @if(auth()->user()->can('fos.view') && !auth()->user()->can('followups.view'))
                 <a href="{{ route('fos.responses') }}" class="menu-item {{ request()->routeIs('fos.responses') ? 'active' : '' }}">
                     <i class="bi bi-chat-dots"></i>
                     <span>{{ $bothResp ? 'FOS Customer Response' : 'Customer Response' }}</span>
                 </a>
                 @endif
 
-                @if(auth()->user()->canAny(['fos.view', 'collections.view']))
+                @if(auth()->user()->canAny(['fos.view', 'collections.view']) && !($pmVisitOnly && auth()->user()->can('collections.view')))
                 <a href="{{ route('fos.product-collection') }}" class="menu-item {{ request()->routeIs('fos.product-collection') ? 'active' : '' }}">
                     <i class="bi bi-bar-chart-line"></i>
                     <span>Product-wise Collection</span>
@@ -177,6 +198,18 @@
                 @if(request()->routeIs('fos.performance'))
                 <div class="menu-sub">
                     <a href="{{ route('fos.performance') }}" class="active">FOS Performance</a>
+                </div>
+                @endif
+                @endif
+
+                @if(auth()->user()->can('tco.view') && ! auth()->user()->hasRole('TCO'))
+                <a href="{{ route('tco.performance') }}" class="menu-item {{ request()->routeIs('tco.performance') ? 'active' : '' }}">
+                    <i class="bi bi-headset"></i>
+                    <span>TCO Management</span>
+                </a>
+                @if(request()->routeIs('tco.performance'))
+                <div class="menu-sub">
+                    <a href="{{ route('tco.performance') }}" class="active">TCO Performance</a>
                 </div>
                 @endif
                 @endif

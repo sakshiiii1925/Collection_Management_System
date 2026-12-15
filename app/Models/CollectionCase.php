@@ -185,27 +185,6 @@ class CollectionCase extends Model
         return max(0, (float) $this->outstanding_amount - $this->verifiedCollected());
     }
 
-    /**
-     * Re-derive the status from verified payments (used when the approver leaves "Case status" on auto):
-     * nothing paid -> Unpaid; fully paid -> Normal; part paid -> Stable (a Rollback / Normal already chosen is kept).
-     */
-    public function refreshPaymentStatus(): void
-    {
-        $collected = $this->verifiedCollected();
-
-        if ($collected <= 0) {
-            $new = 'unpaid';
-        } elseif ($collected >= (float) $this->outstanding_amount) {
-            $new = 'normal';
-        } else {
-            $new = $this->status === 'unpaid' ? 'stable' : $this->status;
-        }
-
-        if ($new !== $this->status) {
-            $this->update(['status' => $new]);
-        }
-    }
-
     public function scopeActive(Builder $q): Builder
     {
         return $q->whereIn('status', self::ACTIVE_STATUSES);

@@ -22,7 +22,7 @@ class CollectionReceiptController extends Controller implements HasMiddleware
             new Middleware('permission:collections.view', only: ['index', 'daily', 'pending', 'approved', 'sheet']),
             new Middleware('permission:collections.create', only: ['create', 'store']),
             new Middleware('permission:collections.edit', only: ['destroy']),
-            new Middleware('permission:collections.verify', only: ['verify', 'reject', 'bulkVerify', 'approval']),
+            new Middleware('permission:collections.verify', only: ['verify', 'reject', 'bulkVerify', 'approval', 'approvalShow']),
             new Middleware('permission:collections.export', only: ['export', 'dailyExport', 'cashFormatExport']),
         ];
     }
@@ -170,8 +170,8 @@ class CollectionReceiptController extends Controller implements HasMiddleware
 
     /**
      * Approve one receipt. Manager and TCO (tele caller) approve the same receipt record, so an approval by either is
-     * visible to both. Records who approved, then re-derives the case status from payments; a "case status"
-     * (Stable / Rollback / Normal / Unpaid) chosen at approval overrides it.
+     * visible to both. Records who approved. The case status is never changed automatically: it changes only when a
+     * "case status" (Stable / Rollback / Normal / Unpaid) is chosen at approval.
      */
     private function approveReceipt(CollectionReceipt $receipt, CollectionCase $case, Request $request, array $data): void
     {
@@ -185,8 +185,6 @@ class CollectionReceiptController extends Controller implements HasMiddleware
                 'approved_by_name' => $name,
                 'approved_by_role' => $user->getRoleNames()->first(),
             ]);
-            $case->refreshPaymentStatus();
-
             if (! empty($data['case_status'])) {
                 $case->update(['status' => $data['case_status']]);
             }
@@ -448,8 +446,43 @@ class CollectionReceiptController extends Controller implements HasMiddleware
     }
 
     /** Admin approval screen: every receipt with its full details, approve / reject one or many. */
+    /** One receipt on its own approval page (opened by clicking the Loan No on Collection Approval). */
+    public function approvalShow(CollectionReceipt $receipt)
+    {
+        $receipt->load(['case.currentFos.employee', 'collector', 'verifier']);
+        $this->authorizeCase($receipt->case);
+
+        $row = $this->pendingRow($receipt);
+        $fields = [];
+        foreach (['Loan No', 'Customer Name', 'Total EMI', 'CBC', 'LPP', 'Other Amount', 'FC Amount', 'Paid Amount', 'Re-Enter Amount',
+                  'Payment Mode', 'Cheque Dd No', 'Cheque Dd Date', 'Cheque Dd Micr No', 'Cheque Dd Bank Name', 'Loan Bucket'] as $k) {
+            $fields[$k] = $row[$k] ?? null;
+        }
+        $labels = ['Total EMI' => 'Total EMI Collection', 'Paid Amount' => 'Total Paid Amount', 'Re-Enter Amount' => 'Re-Enter Amount',
+                   'Cheque Dd No' => 'Cheque/DD/TR No', 'Cheque Dd Date' => 'Cheque/DD/TR Date', 'Cheque Dd Micr No' => 'Cheque/DD MICR No',
+                   'Cheque Dd Bank Name' => 'Cheque/DD Bank Name', 'Loan Bucket' => 'Bucket', 'FC Amount' => 'Force Close Amount'];
+
+        $case = $receipt->case;
+
+        return view('collections.approval-show', [
+            'receipt' => $receipt,
+            'fields' => $fields,
+            'labels' => $labels,
+            'approval' => ['verified' => 'Approved', 'pending' => 'Pending', 'rejected' => 'Rejected'][$receipt->status] ?? ucfirst((string) $receipt->status),
+            'caseStatus' => $case?->status,
+            'remark' => $receipt->remarks,
+            'approvedBy' => $receipt->approved_by_name ?: $receipt->verifier?->name,
+            'approvedAt' => $receipt->verified_at,
+        ]);
+    }
+
     public function approval(Request $request)
     {
+        // Collection Approval opens as the same screen as Pending for Approval; an explicit ?status= still selects another list.
+        if (! $request->has('status')) {
+            return $this->pending($request);
+        }
+
         if (! $request->has('status')) {
             $request->query->set('status', 'pending');
         } elseif ($request->input('status') === 'all') {

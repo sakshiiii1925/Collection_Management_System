@@ -6,7 +6,7 @@
 <div class="container-fluid">
     <div class="mb-4">
         <h4 class="fw-bold mb-1">Change Password</h4>
-        <p class="text-muted mb-0">Enter a new password (at least 8 characters) and confirm it.</p>
+        <p class="text-muted mb-0">Enter a new password (at least 6 characters) and confirm it.</p>
     </div>
 
     @if(session('status'))

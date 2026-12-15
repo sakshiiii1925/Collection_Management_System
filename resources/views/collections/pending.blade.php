@@ -5,7 +5,6 @@
 
 @section('content')
 <div class="container-fluid">
-    @include('collections._tabs')
 
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
         <div>
@@ -57,7 +56,7 @@
                         @endcan
                         @foreach($row['cells'] as $label => $v)
                             <td class="{{ in_array($label, $moneyCols, true) ? 'text-end' : '' }}">
-                                @if($label === 'Loan No')<a href="{{ route('cases.show', $row['case_id']) }}" class="text-decoration-none fw-semibold">{{ $v }}</a>
+                                @if($label === 'Loan No')<a href="{{ auth()->user()->can('collections.verify') ? route('collections.approval.show', $row['id']) : route('cases.show', $row['case_id']) }}" class="text-decoration-none fw-semibold" title="{{ auth()->user()->can('collections.verify') ? 'Open receipt approval page' : 'Open case' }}">{{ $v }}</a>
                                 @elseif($label === 'Approval')<span class="cx-pill wait"><i class="bi bi-hourglass-split"></i>{{ $v }}</span>
                                 @elseif($label === 'Loan Bucket' && $v !== null && $v !== '')<span class="cx-bkt">{{ $v }}</span>
                                 @elseif($v === null || $v === '') -

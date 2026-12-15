@@ -160,6 +160,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/reports/follow-up-summary/download', [$reports, 'followUpSummaryDownload'])->name('reports.follow-up-summary.download');
 
     // ---- Follow-ups ----
+    // A Product Manager sees only Customer Visit Response; the follow-up pages redirect there.
+    Route::middleware(\App\Http\Middleware\ProductManagerVisitResponseOnly::class)->group(function () {
     Route::get('/follow-ups', [FollowUpController::class, 'index'])->name('follow-ups.index');
     Route::get('/follow-ups/feedback', [FollowUpController::class, 'feedback'])->name('follow-ups.feedback');
     // Visit-only pages: "List Visit" and "Visit Response" (From / To / Product / Finance filters)
@@ -178,10 +180,12 @@ Route::middleware('auth')->group(function () {
     Route::get('/follow-ups/import/results', [$fuImport, 'results'])->name('follow-ups.import.results');
     Route::post('/follow-ups/import/cancel', [$fuImport, 'cancel'])->name('follow-ups.import.cancel');
     Route::get('/follow-ups/import/template', [$fuImport, 'template'])->name('follow-ups.import.template');
+    });
     Route::post('/cases/{case}/follow-ups', [FollowUpController::class, 'store'])->name('follow-ups.store');
     // Customer Response (case-wise call / visit result, PTP Master codes): TCO = calls, FOS = visits
     Route::get('/tco/responses', \App\Http\Controllers\CustomerResponseController::class)->defaults('type', 'tco')->name('tco.responses');
     Route::get('/fos/performance', [\App\Http\Controllers\RoleDashboardController::class, 'performance'])->name('fos.performance');
+    Route::get('/tco/performance', [\App\Http\Controllers\RoleDashboardController::class, 'tcoPerformance'])->name('tco.performance');
     Route::get('/fos/product-collection', [\App\Http\Controllers\RoleDashboardController::class, 'productCollection'])->name('fos.product-collection');
     Route::get('/fos/responses', \App\Http\Controllers\CustomerResponseController::class)->defaults('type', 'fos')->name('fos.responses');
     Route::post('/cases/{case}/follow-ups/feedback', [FollowUpController::class, 'addFeedback'])->name('follow-ups.feedback.store');
@@ -197,9 +201,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/collections/sheet', [CollectionReceiptController::class, 'sheet'])->name('collections.sheet');
     Route::get('/collections/approved', [CollectionReceiptController::class, 'approved'])->name('collections.approved');
     Route::post('/collections/bulk-verify', [CollectionReceiptController::class, 'bulkVerify'])->name('collections.bulk-verify');
-    Route::get('/collections/daily', [CollectionReceiptController::class, 'daily'])->name('collections.daily');
-    Route::get('/collections/daily/export', [CollectionReceiptController::class, 'dailyExport'])->name('collections.daily.export');
-    Route::get('/collections/daily/cash-format', [CollectionReceiptController::class, 'cashFormatExport'])->name('collections.daily.cash-format');
+    Route::get('/collections/daily', [CollectionReceiptController::class, 'daily'])->name('collections.daily')->middleware(\App\Http\Middleware\ProductManagerVisitResponseOnly::class);
+    Route::get('/collections/daily/export', [CollectionReceiptController::class, 'dailyExport'])->name('collections.daily.export')->middleware(\App\Http\Middleware\ProductManagerVisitResponseOnly::class);
+    Route::get('/collections/daily/cash-format', [CollectionReceiptController::class, 'cashFormatExport'])->name('collections.daily.cash-format')->middleware(\App\Http\Middleware\ProductManagerVisitResponseOnly::class);
     // Loan collection data upload wizard (permissions are enforced inside the controller)
     $collImport = \App\Http\Controllers\CollectionImportController::class;
     Route::get('/collections/import', [$collImport, 'form'])->name('collections.import');
@@ -213,6 +217,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/collections/import/template', [$collImport, 'template'])->name('collections.import.template');
     Route::get('/collections/export', [CollectionReceiptController::class, 'export'])->name('collections.export');
     Route::post('/collections', [CollectionReceiptController::class, 'store'])->name('collections.store');
+    Route::get('/collections/{receipt}/approval', [CollectionReceiptController::class, 'approvalShow'])->whereNumber('receipt')->name('collections.approval.show');
     Route::post('/collections/{receipt}/verify', [CollectionReceiptController::class, 'verify'])->name('collections.verify');
     Route::post('/collections/{receipt}/reject', [CollectionReceiptController::class, 'reject'])->name('collections.reject');
     Route::delete('/collections/{receipt}', [CollectionReceiptController::class, 'destroy'])->name('collections.destroy');
@@ -235,5 +240,12 @@ Route::middleware('auth')->group(function () {
         [\App\Http\Controllers\EmployeeLoginController::class, 'update']
     )->middleware('permission:employee_logins.create')
      ->name('employee-logins.update');
+
+    // Employee Password Change (admin dashboard, any employee with a login)
+    Route::put(
+        '/employees/{employeeId}/password',
+        [\App\Http\Controllers\EmployeeLoginController::class, 'changePassword']
+    )->middleware('permission:employee_logins.create')
+     ->name('employee-logins.password');
 
 });

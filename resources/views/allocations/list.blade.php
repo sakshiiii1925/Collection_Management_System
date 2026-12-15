@@ -47,7 +47,22 @@
     </div>
 
     <div class="card border-0 shadow-sm">
-        <div class="card-header bg-white py-3"><span class="text-muted small">{{ $cases->total() }} case(s)</span></div>
+        @php $dlq = fn ($dl) => route('allocations.list.download', array_merge(request()->except(['page', 'dl']), ['dl' => $dl])); @endphp
+        <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span class="text-muted small">{{ $cases->total() }} case(s)</span>
+                <div class="dropdown">
+                    <button type="button" class="btn btn-success btn-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-download me-1"></i> Download</button>
+                    <ul class="dropdown-menu dropdown-menu-end">
+                        <li><h6 class="dropdown-header">As shown on this page</h6></li>
+                        <li><a class="dropdown-item" href="{{ $dlq('list_xlsx') }}">Excel (.xlsx)</a></li>
+                        <li><a class="dropdown-item" href="{{ $dlq('list_csv') }}">CSV</a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><h6 class="dropdown-header">Allocation file layout (34 columns)</h6></li>
+                        <li><a class="dropdown-item" href="{{ $dlq('file_xlsx') }}">Excel (.xlsx)</a></li>
+                        <li><a class="dropdown-item" href="{{ $dlq('file_csv') }}">CSV</a></li>
+                    </ul>
+                </div>
+        </div>
         <div class="table-responsive">
             <table class="table table-hover align-middle mb-0">
                 <thead class="table-light"><tr>
@@ -85,22 +100,6 @@
         </div>
         <div class="card-footer bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
             <div>@if($cases->hasPages()){{ $cases->links() }}@endif</div>
-            <div class="d-flex flex-wrap align-items-center gap-2">
-                <span class="text-muted small">Download all {{ $cases->total() }} case(s) matching the filters:</span>
-                @php $dlq = fn ($dl) => route('allocations.list.download', array_merge(request()->except(['page', 'dl']), ['dl' => $dl])); @endphp
-                <div class="dropdown dropup">
-                    <button type="button" class="btn btn-success btn-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-download me-1"></i> Download</button>
-                    <ul class="dropdown-menu dropdown-menu-end">
-                        <li><h6 class="dropdown-header">As shown on this page</h6></li>
-                        <li><a class="dropdown-item" href="{{ $dlq('list_xlsx') }}">Excel (.xlsx)</a></li>
-                        <li><a class="dropdown-item" href="{{ $dlq('list_csv') }}">CSV</a></li>
-                        <li><hr class="dropdown-divider"></li>
-                        <li><h6 class="dropdown-header">Allocation file layout (34 columns)</h6></li>
-                        <li><a class="dropdown-item" href="{{ $dlq('file_xlsx') }}">Excel (.xlsx)</a></li>
-                        <li><a class="dropdown-item" href="{{ $dlq('file_csv') }}">CSV</a></li>
-                    </ul>
-                </div>
-            </div>
         </div>
     </div>
 </div>

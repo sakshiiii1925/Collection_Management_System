@@ -34,7 +34,7 @@ class EmployeeLoginController extends Controller
             'password' => [
                 'required',
                 'string',
-                'min:8',
+                'min:6',
                 'confirmed',
             ],
         ]);
@@ -120,7 +120,7 @@ class EmployeeLoginController extends Controller
             'email' => ['nullable', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
             'mobile_number' => ['nullable', 'digits:10', Rule::unique('users', 'mobile_number')->ignore($user->id)],
             'role' => ['required', Rule::in(self::LOGIN_ROLES)],
-            'password' => ['nullable', 'string', 'min:8', 'confirmed'],
+            'password' => ['nullable', 'string', 'min:6', 'confirmed'],
         ]);
 
         $email = filled($validated['email'] ?? null) ? strtolower(trim($validated['email'])) : null;
@@ -154,5 +154,40 @@ class EmployeeLoginController extends Controller
         }
 
         return back()->with('success', 'Login updated for ' . $employee->name_as_per_aadhaar . ($passwordChanged ? ' (password changed).' : '.'));
+    }
+
+    /**
+     * Admin sets a new password for any employee that has a login (quick reset from the Employee Master).
+     */
+    public function changePassword(Request $request, $employeeId)
+    {
+        abort_unless(
+            $request->user()->can('employee_logins.create'),
+            403,
+            'You do not have permission to change employee passwords.'
+        );
+
+        $employee = Employee::with('user')->findOrFail($employeeId);
+        $user = $employee->user;
+        abort_unless($user, 422, 'This employee has no login account yet.');
+
+        // Only a Super Admin may reset the password of another Super Admin / Agency Owner.
+        if ($user->hasAnyRole(['Super Admin', 'Agency Owner']) && !$request->user()->hasRole('Super Admin')) {
+            abort(403, 'Only a Super Admin can change this login\'s password.');
+        }
+
+        $validated = $request->validate([
+            'password' => ['required', 'string', 'min:6', 'confirmed'],
+        ]);
+
+        $user->password = $validated['password'];
+        $user->save();
+
+        // Sign the employee out of every other session.
+        if ($user->id !== $request->user()->id && Schema::hasTable('sessions')) {
+            DB::table('sessions')->where('user_id', $user->id)->delete();
+        }
+
+        return back()->with('success', 'Password changed for ' . $employee->name_as_per_aadhaar . '.');
     }
 }

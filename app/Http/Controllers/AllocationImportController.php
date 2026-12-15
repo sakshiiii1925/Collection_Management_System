@@ -84,7 +84,7 @@ class AllocationImportController extends Controller implements HasMiddleware
 
     public static function middleware(): array
     {
-        return [new Middleware('permission:allocations.assign')];
+        return [new Middleware('permission:allocations.import|allocations.assign')];
     }
 
     // ------------------------------------------------------------------ step 1: data load source

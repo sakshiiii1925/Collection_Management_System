@@ -37,10 +37,11 @@ class ApprovalDialogAndDownloadTest extends TestCase
             $this->get(route($route))->assertOk()
                 ->assertSee('data-loan="LN-778899"', false)
                 ->assertSee('id="cxConfirm"', false)
-                ->assertSee('Download as', false)
                 ->assertDontSee('selected</span>', false)
                 ->assertDontSee('confirm(', false);
         }
+        $this->get(route('collections.approval'))->assertOk()->assertSee('Download as', false); // same screen as Pending for Approval
+        $this->get(route('collections.pending'))->assertOk()->assertSee('Download as', false);
         $this->get(route('collections.approved'))->assertOk()->assertSee('Download as', false);
 
         foreach (['xlsx', 'csv', 'tsv', 'json'] as $f) {

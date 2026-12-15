@@ -18,7 +18,7 @@ class ChangePasswordController extends Controller
     public function update(Request $request)
     {
         $request->validate([
-            'password' => ['required', 'confirmed', Password::min(8)],
+            'password' => ['required', 'confirmed', Password::min(6)],
         ]);
 
         $request->user()->update(['password' => Hash::make($request->password)]);

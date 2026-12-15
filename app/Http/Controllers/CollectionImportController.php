@@ -536,9 +536,6 @@ class CollectionImportController extends Controller implements HasMiddleware
                     CollectionReceipt::create($data + ['receipt_no' => $no ?? CollectionReceipt::nextNumber()]
                         + ($data['status'] !== 'pending' ? ['verified_by' => $data['created_by'], 'verified_at' => now()] : []));
                 }
-                foreach ($touched as $case) {
-                    $case->refresh()->refreshPaymentStatus();
-                }
             });
         }
 

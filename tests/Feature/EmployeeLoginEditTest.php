@@ -125,4 +125,26 @@ class EmployeeLoginEditTest extends TestCase
         [$employee] = $this->employeeWithLogin();
         $this->actingAs($admin)->get('/employees')->assertOk()->assertSee("editLogin{$employee->id}", false)->assertSee('Save Login');
     }
+
+    public function test_admin_can_change_employee_password_with_six_characters(): void
+    {
+        $admin = $this->admin();
+        [$employee, $user] = $this->employeeWithLogin();
+
+        $this->actingAs($admin)->put("/employees/{$employee->id}/password", [
+            'password' => 'abc123', 'password_confirmation' => 'abc123',
+        ])->assertSessionHasNoErrors()->assertSessionHas('success');
+        $this->assertTrue(Hash::check('abc123', $user->fresh()->password));
+
+        $this->actingAs($admin)->put("/employees/{$employee->id}/password", [
+            'password' => 'abc12', 'password_confirmation' => 'abc12',
+        ])->assertSessionHasErrors('password');
+    }
+
+    public function test_employee_list_shows_change_password_button(): void
+    {
+        $admin = $this->admin();
+        [$employee] = $this->employeeWithLogin();
+        $this->actingAs($admin)->get('/employees')->assertOk()->assertSee("changePassword{$employee->id}", false);
+    }
 }

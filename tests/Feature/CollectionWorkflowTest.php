@@ -168,19 +168,19 @@ class CollectionWorkflowTest extends TestCase
         ])->assertSessionHasErrors('amount');
 
         $this->actingAs($m)->post(route('collections.verify', $r1))->assertSessionHasNoErrors();
-        $this->assertSame('stable', $case->fresh()->status);
+        $this->assertSame('unpaid', $case->fresh()->status); // status is not changed automatically
         $this->assertSame(6000.0, $case->fresh()->balance());
 
         $this->actingAs($m)->post(route('collections.store'), [
             'case_id' => $case->id, 'amount' => 6000, 'mode' => 'cash', 'collected_on' => today()->toDateString(),
         ]);
         $this->actingAs($m)->post(route('collections.verify', CollectionReceipt::latest('id')->first()));
-        $this->assertSame('normal', $case->fresh()->status);
+        $this->assertSame('unpaid', $case->fresh()->status);
 
-        // closed case takes no more money, and verified receipts can't be deleted
+        // a fully paid case takes no more money (balance is 0), and verified receipts can't be deleted
         $this->actingAs($m)->post(route('collections.store'), [
             'case_id' => $case->id, 'amount' => 1, 'mode' => 'cash', 'collected_on' => today()->toDateString(),
-        ])->assertSessionHasErrors('case_id');
+        ])->assertSessionHasErrors('amount');
         $this->actingAs($m)->delete(route('collections.destroy', $r1))->assertSessionHasErrors('receipt');
         $this->assertSame(2, CollectionReceipt::count());
 

@@ -72,7 +72,6 @@ class ManagerDashboardController extends Controller
             'byBucket' => $byBucket,
             'byStatus' => $byStatus,
             'topCollectors' => $topCollectors,
-            'recentReceipts' => CollectionReceipt::with(['case:id,case_no,customer_name', 'collector:id,name_as_per_aadhaar'])->latest('id')->take(6)->get(),
             'totalEmployees' => $totalEmployees,
             'activeEmployees' => $activeEmployees,
             'inactiveEmployees' => $totalEmployees - $activeEmployees,
@@ -83,7 +82,6 @@ class ManagerDashboardController extends Controller
             'byBranch' => $byBranch,
             'agencyCount' => Agency::count(),
             'branchCount' => Branch::count(),
-            'recentEmployees' => Employee::with('officeDetails')->latest()->take(6)->get(),
         ]);
     }
 }
