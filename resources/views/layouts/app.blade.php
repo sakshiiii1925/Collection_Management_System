@@ -4,6 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="format-detection" content="telephone=no">
     <title>@yield('title', 'Dashboard') | CAMS</title>
 
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -60,7 +61,7 @@
                     @can('collections.verify')
                     <a href="{{ route('collections.pending') }}" class="menu-item {{ request()->routeIs('collections.pending') ? 'active' : '' }}">
                         <i class="bi bi-patch-check"></i><span>Pending for Approval</span></a>
-                    <a href="{{ route('collections.approval', ['status' => 'verified']) }}" class="menu-item {{ request()->routeIs('collections.approval') && request('status', 'pending') !== 'pending' ? 'active' : '' }}">
+                    <a href="{{ route('collections.approval') }}" class="menu-item {{ request()->routeIs('collections.approval*') ? 'active' : '' }}">
                         <i class="bi bi-clipboard-check"></i><span>Collection Approval</span></a>
                     @endcan
                     <a href="{{ route('password.change') }}" class="menu-item {{ request()->routeIs('password.change*') ? 'active' : '' }}">

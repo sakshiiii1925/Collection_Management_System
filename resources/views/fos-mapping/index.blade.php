@@ -10,13 +10,50 @@
             <p class="text-muted mb-0">Employee Master &rsaquo; assign each FOS a finance, manager, team leader, product manager and telecaller</p>
         </div>
         <div class="d-flex gap-2 align-items-center">
-            <span class="d-inline-flex gap-2">@include('partials.download-button', ['url' => route('fos-mapping.index'), 'size' => 'btn-sm'])<a href="{{ route('employees.index') }}" class="btn btn-light border btn-sm"><i class="bi bi-arrow-left me-1"></i>Employees</a></span>
+            <span class="d-inline-flex gap-2">@can('employees.edit')<button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#uploadMapping"><i class="bi bi-upload me-1"></i>Upload Mapping</button>@endcan @include('partials.download-button', ['url' => route('fos-mapping.index'), 'size' => 'btn-sm'])<a href="{{ route('employees.index') }}" class="btn btn-light border btn-sm"><i class="bi bi-arrow-left me-1"></i>Employees</a></span>
             <span class="badge bg-light text-dark border fs-6 fw-normal">Total FOS: <strong>{{ $total }}</strong></span>
             <span class="badge bg-warning-subtle text-warning fs-6 fw-normal">Incomplete mapping: <strong>{{ $unmapped }}</strong></span>
         </div>
     </div>
 
     @include('partials.flash')
+
+    @if(session('upload_warnings'))
+        <div class="alert alert-info">
+            <strong>Please check</strong> (saved, but rows of the same FOS did not agree):
+            <ul class="mb-0 mt-1" style="max-height:220px;overflow:auto">@foreach(session('upload_warnings') as $warning)<li>{{ $warning }}</li>@endforeach</ul>
+        </div>
+    @endif
+
+    @if(session('upload_problems'))
+        <div class="alert alert-warning">
+            <strong>Skipped rows</strong> (correct them and upload again):
+            <ul class="mb-0 mt-1" style="max-height:220px;overflow:auto">@foreach(session('upload_problems') as $problem)<li>{{ $problem }}</li>@endforeach</ul>
+        </div>
+    @endif
+
+    @can('employees.edit')
+    <div class="modal fade" id="uploadMapping" tabindex="-1" aria-labelledby="uploadMappingTitle" aria-hidden="true">
+        <div class="modal-dialog">
+            <form method="POST" action="{{ route('fos-mapping.upload') }}" enctype="multipart/form-data" class="modal-content">
+                @csrf
+                <div class="modal-header">
+                    <h6 class="modal-title fw-bold" id="uploadMappingTitle">Upload Mapping Data</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="small text-muted">File columns: <strong>Aprov Emp Id, Product, Team Leader Name, Product Manager Name, Manager Name, Tele Caller Name, Finance Name</strong>. Rows are matched on <strong>Aprov Emp Id</strong> (the FOS employee ID). Blank cells keep the current value. For more than one product, separate them with commas or use one row per product. Every person must be in Employee Master.</p>
+                    <p class="small"><a href="{{ route('fos-mapping.index', ['download' => 'xlsx', 'layout' => 'upload']) }}"><i class="bi bi-download me-1"></i>Download all FOS in this format (Excel)</a></p>
+                    <input type="file" name="file" class="form-control" accept=".xlsx,.csv" required>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-upload me-1"></i>Upload</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    @endcan
 
     <div class="card border-0 shadow-sm mb-4"><div class="card-body">
         <form method="GET" action="{{ route('fos-mapping.index') }}" class="row g-2">

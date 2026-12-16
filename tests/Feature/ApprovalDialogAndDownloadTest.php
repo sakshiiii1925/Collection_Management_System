@@ -28,19 +28,14 @@ class ApprovalDialogAndDownloadTest extends TestCase
         return CollectionReceipt::unguarded(fn () => CollectionReceipt::create(['receipt_no' => 'R1', 'case_id' => $case->id, 'amount' => 400, 'mode' => 'cash', 'collected_on' => today(), 'status' => 'pending']));
     }
 
-    public function test_pages_carry_loan_no_for_the_confirm_dialog_and_all_download_formats(): void
+    public function test_approval_lists_and_all_download_formats(): void
     {
         $this->admin();
         $this->receipt();
 
-        foreach (['collections.approval', 'collections.pending'] as $route) {
-            $this->get(route($route))->assertOk()
-                ->assertSee('data-loan="LN-778899"', false)
-                ->assertSee('id="cxConfirm"', false)
-                ->assertDontSee('selected</span>', false)
-                ->assertDontSee('confirm(', false);
-        }
-        $this->get(route('collections.approval'))->assertOk()->assertSee('Download as', false); // same screen as Pending for Approval
+        // no Action column or bulk bar: a pending case is approved from its Loan No page
+        $this->get(route('collections.pending'))->assertOk()->assertSee('LN-778899')->assertDontSee('>Action<', false)->assertDontSee('id="cxConfirm"', false);
+        $this->get(route('collections.approval'))->assertOk()->assertSee('Download as', false)->assertDontSee('LN-778899')->assertDontSee('id="bulkForm"', false); // approved only
         $this->get(route('collections.pending'))->assertOk()->assertSee('Download as', false);
         $this->get(route('collections.approved'))->assertOk()->assertSee('Download as', false);
 

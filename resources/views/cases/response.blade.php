@@ -11,7 +11,7 @@
             <p class="text-muted mb-0">
                 {{ $case->finance_name ?: '-' }} · {{ $case->product ?: '-' }} · {{ $case->bucket ?: '-' }} / {{ $case->dpd }} DPD ·
                 Total due ₹{{ number_format($case->outstanding_amount, 2) }}
-                @if($case->mobile) · <a href="tel:{{ $case->mobile }}">{{ $case->mobile }}</a>@endif
+                @if($case->mobile) · {{ $case->mobile }}@endif
             </p>
             @if($case->address)<p class="text-muted small mb-0">{{ $case->address }} {{ $case->city }} {{ $case->pincode }}</p>@endif
         </div>
@@ -19,6 +19,10 @@
             <a href="{{ route('cases.show', $case) }}" class="btn btn-light border">Open full case</a>
             <a href="{{ url()->previous() !== url()->current() ? url()->previous() : route('tco.responses') }}" class="btn btn-light border">Back</a>
         </div>
+    </div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-6 col-md-3"><div class="content-card"><p class="text-muted mb-1">EMI Amount</p><h4 class="fw-bold mb-0">{{ $case->emi_amount !== null ? '₹' . number_format($case->emi_amount, 2) : '-' }}</h4></div></div>
     </div>
 
     @include('partials.flash')

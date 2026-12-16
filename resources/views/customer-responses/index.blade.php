@@ -58,7 +58,7 @@
                     @php $last = $c->followUps->first(); $alloc = $c->currentAllocations->first(); $owner = $alloc?->employee; @endphp
                     <tr>
                         <td><a href="{{ route('cases.show', $c) }}" class="text-decoration-none fw-semibold">{{ $c->customer_name }}</a><br>
-                            <small class="text-muted">{{ $c->loan_account_no ?: $c->case_no }}@if($c->mobile) · <a href="tel:{{ $c->mobile }}" class="text-muted">{{ $c->mobile }}</a>@endif</small></td>
+                            <small class="text-muted">{{ $c->loan_account_no ?: $c->case_no }}@if($c->mobile) · <span class="text-muted">{{ $c->mobile }}</span>@endif</small></td>
                         <td class="small">{{ $c->finance_name ?: '-' }}<br><span class="text-muted">{{ $c->product ?: '-' }}</span></td>
                         <td>{{ $c->bucket ?: '-' }}<br><small class="text-muted">{{ $c->dpd }} DPD</small></td>
                         <td class="text-end">{{ $c->emi_amount ? $inr($c->emi_amount) : '-' }}</td>
@@ -66,10 +66,10 @@
                         <td class="small" style="max-width:220px">
                             @if($type === 'fos')
                                 {{ $c->address ?: '-' }}@if($c->address) <a href="https://www.google.com/maps/search/?api=1&query={{ urlencode($c->address . ' ' . $c->city . ' ' . $c->pincode) }}" target="_blank" rel="noopener" title="Open in Maps"><i class="bi bi-geo-alt"></i></a>@endif
-                                @if($c->mobile)<br><a href="tel:{{ $c->mobile }}" class="text-muted">{{ $c->mobile }}</a>@endif
+                                @if($c->mobile)<br><span class="text-muted">{{ $c->mobile }}</span>@endif
                             @else
-                                @if($c->mobile)<a href="tel:{{ $c->mobile }}">{{ $c->mobile }}</a>@else - @endif
-                                @if($c->alternate_mobile)<br><a href="tel:{{ $c->alternate_mobile }}" class="text-muted">{{ $c->alternate_mobile }}</a>@endif
+                                @if($c->mobile){{ $c->mobile }}@else - @endif
+                                @if($c->alternate_mobile)<br><span class="text-muted">{{ $c->alternate_mobile }}</span>@endif
                             @endif
                         </td>
                         <td class="small text-nowrap">{{ $alloc?->allocated_at?->format('d M Y') ?: '-' }}</td>

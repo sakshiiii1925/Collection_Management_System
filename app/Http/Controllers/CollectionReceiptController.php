@@ -22,7 +22,7 @@ class CollectionReceiptController extends Controller implements HasMiddleware
             new Middleware('permission:collections.view', only: ['index', 'daily', 'pending', 'approved', 'sheet']),
             new Middleware('permission:collections.create', only: ['create', 'store']),
             new Middleware('permission:collections.edit', only: ['destroy']),
-            new Middleware('permission:collections.verify', only: ['verify', 'reject', 'bulkVerify', 'approval', 'approvalShow']),
+            new Middleware('permission:collections.verify', only: ['verify', 'reject', 'bulkVerify', 'approval', 'approvalShow', 'approvalSave']),
             new Middleware('permission:collections.export', only: ['export', 'dailyExport', 'cashFormatExport']),
         ];
     }
@@ -452,54 +452,89 @@ class CollectionReceiptController extends Controller implements HasMiddleware
         $receipt->load(['case.currentFos.employee', 'collector', 'verifier']);
         $this->authorizeCase($receipt->case);
 
-        $row = $this->pendingRow($receipt);
-        $fields = [];
-        foreach (['Loan No', 'Customer Name', 'Total EMI', 'CBC', 'LPP', 'Other Amount', 'FC Amount', 'Paid Amount', 'Re-Enter Amount',
-                  'Payment Mode', 'Cheque Dd No', 'Cheque Dd Date', 'Cheque Dd Micr No', 'Cheque Dd Bank Name', 'Loan Bucket'] as $k) {
-            $fields[$k] = $row[$k] ?? null;
-        }
-        $labels = ['Total EMI' => 'Total EMI Collection', 'Paid Amount' => 'Total Paid Amount', 'Re-Enter Amount' => 'Re-Enter Amount',
-                   'Cheque Dd No' => 'Cheque/DD/TR No', 'Cheque Dd Date' => 'Cheque/DD/TR Date', 'Cheque Dd Micr No' => 'Cheque/DD MICR No',
-                   'Cheque Dd Bank Name' => 'Cheque/DD Bank Name', 'Loan Bucket' => 'Bucket', 'FC Amount' => 'Force Close Amount'];
-
-        $case = $receipt->case;
-
-        return view('collections.approval-show', [
-            'receipt' => $receipt,
-            'fields' => $fields,
-            'labels' => $labels,
-            'approval' => ['verified' => 'Approved', 'pending' => 'Pending', 'rejected' => 'Rejected'][$receipt->status] ?? ucfirst((string) $receipt->status),
-            'caseStatus' => $case?->status,
-            'remark' => $receipt->remarks,
-            'approvedBy' => $receipt->approved_by_name ?: $receipt->verifier?->name,
-            'approvedAt' => $receipt->verified_at,
-        ]);
+        return view('collections.approval-show', ['receipt' => $receipt, 'case' => $receipt->case]);
     }
 
-    public function approval(Request $request)
+    /** Save from the approval page: approves a pending receipt, or corrects an already approved one. */
+    public function approvalSave(Request $request, CollectionReceipt $receipt)
     {
-        // Collection Approval opens as the same screen as Pending for Approval; an explicit ?status= still selects another list.
-        if (! $request->has('status')) {
-            return $this->pending($request);
+        $this->authorizeCase($receipt->case);
+
+        if (! in_array($receipt->status, ['pending', 'verified'], true)) {
+            return back()->withErrors(['receipt' => 'Rejected receipts cannot be edited.']);
+        }
+        $approved = $receipt->status === 'verified';
+
+        // accept 05-DEC-2026, 05-dec-2026 or 05-Dec-2026
+        if (is_string($request->input('cheque_date'))) {
+            $request->merge(['cheque_date' => ucwords(strtolower(trim($request->input('cheque_date'))), '-')]);
         }
 
-        if (! $request->has('status')) {
-            $request->query->set('status', 'pending');
-        } elseif ($request->input('status') === 'all') {
-            $request->query->remove('status');
+        $money = ['nullable', 'numeric', 'min:0', 'max:999999999999'];
+        $data = $request->validate([
+            'total_emi' => $money, 'cbc_amount' => $money, 'lpp_amount' => $money, 'other_amount' => $money,
+            'fc_amount' => $money, 'settlement_amount' => $money,
+            'amount' => ['required', 'numeric', 'gt:0', 'max:999999999999'],
+            'loan_reenter_amount' => ['required', 'numeric', 'same:amount'],
+            'mode' => ['required', Rule::in(array_keys(CollectionReceipt::MODES))],
+            'cheque_no' => ['nullable', 'required_unless:mode,cash', 'string', 'max:40'],
+            'cheque_date' => ['nullable', 'date_format:d-M-Y'],
+            'micr_no' => ['nullable', 'string', 'max:40'],
+            'bank_name' => ['nullable', 'string', 'max:120'],
+            'approved_bucket' => ['nullable', Rule::in(CollectionCase::BUCKETS)],
+            'case_status' => ['nullable', Rule::in(array_keys(CollectionCase::STATUSES))],
+            'remarks' => ['nullable', 'string', 'max:255'],
+            'approved_by_name' => ['required', 'string', 'max:120'],
+        ], [
+            'loan_reenter_amount.same' => 'Re-Enter Amount must match Total Paid Amount.',
+            'cheque_no.required_unless' => 'Cheque / DD / TR No is required for non-cash payments.',
+            'cheque_date.date_format' => 'Cheque/DD/TR Date must be in DD-MON-YYYY format, e.g. 05-DEC-2026.',
+        ]);
+
+        $case = $receipt->case;
+        // an approved receipt is already counted against the balance, so add its own amount back
+        $limit = $approved
+            ? max(0, (float) $case->outstanding_amount - (float) $case->receipts()->verified()->whereKeyNot($receipt->id)->sum('amount'))
+            : $case->balance();
+        if ((float) $data['amount'] > $limit + 0.001) {
+            return back()->withInput()->withErrors(['amount' => 'Total Paid Amount exceeds the remaining balance of ₹' . number_format($limit, 2) . '.']);
         }
-        $query = $this->listQuery($request, null);
-        $paginator = (clone $query)->orderBy('collected_on')->orderBy('id')->paginate(50)->withQueryString();
-        $rowOf = $request->input('status') === 'pending' ? fn ($r) => $this->pendingRow($r) : fn ($r) => $this->approvalRow($r);
-        $rows = $paginator->getCollection()->map(fn ($r) => ['id' => $r->id, 'pending' => $r->status === 'pending', 'cells' => $rowOf($r)]);
+
+        $data['cheque_date'] = empty($data['cheque_date']) ? null : \Carbon\Carbon::createFromFormat('!d-M-Y', $data['cheque_date']);
+        if ($data['mode'] !== 'cash') {
+            $data['reference_no'] = $data['cheque_no'];
+        }
+
+        DB::transaction(function () use ($receipt, $case, $request, $data, $approved) {
+            if ($approved) {
+                // keep the original approval date and approver account
+                $receipt->update(\Illuminate\Support\Arr::except($data, ['case_status']));
+                if (! empty($data['case_status'])) {
+                    $case->update(['status' => $data['case_status']]);
+                }
+
+                return;
+            }
+            $receipt->update(\Illuminate\Support\Arr::except($data, ['case_status', 'approved_by_name']));
+            $this->approveReceipt($receipt, $case, $request, $data);
+        });
+
+        return redirect()->route('collections.approval.show', $receipt)
+            ->with('success', "{$receipt->receipt_no} " . ($approved ? 'updated.' : 'approved.'));
+    }
+
+    /** Collection Approval: approved cases only. Approving happens from Pending for Approval. */
+    public function approval(Request $request)
+    {
+        $request->query->remove('status');
+        $request->request->remove('status');
+        $query = $this->listQuery($request, 'verified');
+        $paginator = (clone $query)->orderByDesc('collected_on')->orderByDesc('id')->paginate(50)->withQueryString();
 
         return view('collections.approval', $this->listFilters() + [
             'paginator' => $paginator,
-            'rows' => $rows,
-            'headings' => array_keys($rowOf(new CollectionReceipt())),
-            'total' => (clone $query)->sum('amount'),
-            'count' => (clone $query)->count(),
-            'statusFilter' => $request->input('status', 'all'),
+            'rows' => $paginator->getCollection()->map(fn ($r) => ['id' => $r->id, 'cells' => $this->approvalRow($r)]),
+            'headings' => array_keys($this->approvalRow(new CollectionReceipt())),
         ]);
     }
 

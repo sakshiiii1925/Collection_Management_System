@@ -76,8 +76,8 @@ class ReceiptApprovedByTest extends TestCase
         $tco = User::factory()->create();
         $tco->assignRole('TCO');
         $this->receipt();
-        $this->actingAs($tco)->get(route('collections.approval'))->assertOk()->assertSee('Approved by (name)')->assertSee('Case status: keep current');
-        $this->actingAs($tco)->get(route('collections.pending'))->assertOk()->assertSee('Approved by (name)');
+        $this->actingAs($tco)->get(route('collections.approval'))->assertOk()->assertDontSee('Approved by (name)');
+        $this->actingAs($tco)->get(route('collections.pending'))->assertOk()->assertDontSee('Approved by (name)')->assertDontSee('id="bulkForm"', false)->assertDontSee('id="checkAll"', false);
     }
 
     public function test_new_outcome_statuses_and_filters(): void
@@ -120,7 +120,7 @@ class ReceiptApprovedByTest extends TestCase
         $headings = ['Loan No', 'Customer Name', 'Finance', 'Product', 'Approval', 'Collection Mode', 'Payment Mode', 'Online Mode', 'Loan Bucket', 'Paid Amount', 'FOS Name', 'Total EMI', 'CBC', 'LPP', 'Other Amount', 'FC Amount', 'Settl. Amount', 'Re-Enter Amount', 'Cheque Dd Date', 'Cheque Dd No', 'Cheque Dd Micr No', 'Cheque Dd Bank Name', 'Receipts Made By', 'Receipts Made Name', 'Receipt No', 'Receipt Date', 'Repo Date', 'Repo Kit No', 'Yard Parking Date', 'Yard Name', 'Vehicle Model', 'Vehicle Reg No', 'Vehicle Engin No', 'Vehicle Chasis No', 'Repo Col Type', 'Repo Team', 'Vehicle Handover', 'Remarks', 'Loan Pos'];
         $this->assertCount(39, $headings);
 
-        foreach ([route('collections.pending'), route('collections.approval', ['status' => 'pending'])] as $url) {
+        foreach ([route('collections.pending')] as $url) {
             $html = $this->actingAs($admin)->get($url)->assertOk()->assertSee($r->receipt_no)->assertSee('North Yard')->getContent();
             $html = substr($html, strpos($html, '<thead'));
             $last = -1;

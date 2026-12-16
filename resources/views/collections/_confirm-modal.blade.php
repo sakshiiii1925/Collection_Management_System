@@ -59,7 +59,7 @@
             el.querySelector('#cxcIcon').innerHTML = '<i class="bi ' + (approve ? 'bi-patch-check-fill' : 'bi-x-octagon-fill') + '"></i>';
             el.querySelector('#cxcTitle').textContent = 'Are you sure you want to ' + (approve ? 'approve' : 'reject') + (n === 1 ? ' this receipt?' : ' these ' + n + ' receipts?');
             el.querySelector('#cxcSub').textContent = approve
-                ? 'Approved receipts count towards the loan balance and cannot be changed afterwards.'
+                ? 'Approved receipts count towards the loan balance.'
                 : 'Rejected receipts do not count towards the loan balance.';
             const meta = [];
             if (approve && o.approver) meta.push('Approved by <b>' + esc(o.approver) + '</b>');

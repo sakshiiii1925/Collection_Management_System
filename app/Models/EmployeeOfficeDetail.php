@@ -25,7 +25,7 @@ class EmployeeOfficeDetail extends Model
 
     public const FIRMS = ['OM CONSULTANT', 'ODFC'];
 
-    public const FINANCES = ['AU', 'BAJAJ', 'HDB', 'HDFC', 'IDFC', 'KOTAK', 'L&T', 'THE BARAMATI BANK', 'TVS FINANCE'];
+    public const FINANCES = ['AU', 'BAJAJ', 'HDB', 'HDFC', 'IDFC', 'KOTAK', 'L&T', 'MUTHOOT', 'THE BARAMATI BANK', 'TVS FINANCE'];
 
     public const BRANCHES = ['AHMEDNAGAR', 'AURANGABAD', 'BARAMATI', 'PANDHARPUR', 'PUNE', 'SATARA'];
 

@@ -218,12 +218,14 @@ Route::middleware('auth')->group(function () {
     Route::get('/collections/export', [CollectionReceiptController::class, 'export'])->name('collections.export');
     Route::post('/collections', [CollectionReceiptController::class, 'store'])->name('collections.store');
     Route::get('/collections/{receipt}/approval', [CollectionReceiptController::class, 'approvalShow'])->whereNumber('receipt')->name('collections.approval.show');
+    Route::post('/collections/{receipt}/approval', [CollectionReceiptController::class, 'approvalSave'])->whereNumber('receipt')->name('collections.approval.save');
     Route::post('/collections/{receipt}/verify', [CollectionReceiptController::class, 'verify'])->name('collections.verify');
     Route::post('/collections/{receipt}/reject', [CollectionReceiptController::class, 'reject'])->name('collections.reject');
     Route::delete('/collections/{receipt}', [CollectionReceiptController::class, 'destroy'])->name('collections.destroy');
 
     // FOS assignment list (manager / TCO / product manager / product)
     Route::get('/fos-mapping', [\App\Http\Controllers\FosMappingController::class, 'index'])->name('fos-mapping.index');
+    Route::post('/fos-mapping/upload', [\App\Http\Controllers\FosMappingController::class, 'upload'])->name('fos-mapping.upload');
     Route::get('/fos-mapping/{employee}/edit', [\App\Http\Controllers\FosMappingController::class, 'edit'])->name('fos-mapping.edit');
     Route::put('/fos-mapping/{employee}', [\App\Http\Controllers\FosMappingController::class, 'update'])->name('fos-mapping.update');
 
