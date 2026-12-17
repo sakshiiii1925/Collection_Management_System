@@ -1,0 +1,8 @@
+1. Copy the folders app, database, resources, tests from this package into your project root (merge; nothing existing is overwritten).
+2. From your project root apply the edits to 4 existing files:
+     git apply --check edits-to-existing-files.patch && git apply edits-to-existing-files.patch
+   (or without git:  patch -p1 < edits-to-existing-files.patch)
+3. php artisan migrate
+4. Log in as Super Admin (or a role with agency_payout.view / .calculate / .export),
+   open Finance & Reports > FOS Payout > Payout Structure, upload your CSV.
+5. Optional: php artisan test --filter FosPayoutTest

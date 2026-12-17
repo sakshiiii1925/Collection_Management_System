@@ -99,7 +99,20 @@ class FosMappingController extends Controller
         // the upload accepts any employee, so keep the saved name in its list
         $with = fn (array $names, ?string $current) => $current && ! in_array($current, $names, true) ? [...$names, $current] : $names;
 
+        $products = array_map('strtoupper', $employee->product_list);
+        // Payout slabs that apply to this FOS (their branch + finance, and their products); only for people who may see payouts
+        $payoutRules = $request->user()->can('agency_payout.view') && $office?->branch_name && $office?->finance_name
+            ? \App\Models\PayoutRule::active()
+                ->where('allocation_type', 'ALLOCATED')
+                ->where('branch_name', strtoupper($office->branch_name))
+                ->where('finance_name', strtoupper($office->finance_name))
+                ->where(fn ($q) => $q->whereNull('product')->orWhereIn('product', $products ?: ['__none__']))
+                ->whereNotNull('slab_from')
+                ->orderBy('product')->orderBy('bucket')->orderBy('case_status')->orderBy('slab_from')->limit(300)->get()
+            : null;
+
         return view('fos-mapping.edit', [
+            'payoutRules' => $payoutRules,
             'employee' => $employee,
             'office' => $office,
             'managers' => $with(EmployeeOfficeDetail::managerNames(), $office?->manager_name),

@@ -223,6 +223,11 @@ Route::middleware('auth')->group(function () {
     Route::post('/collections/{receipt}/reject', [CollectionReceiptController::class, 'reject'])->name('collections.reject');
     Route::delete('/collections/{receipt}', [CollectionReceiptController::class, 'destroy'])->name('collections.destroy');
 
+    // FOS payout: structure (rules) and monthly payout per FOS; permissions are enforced inside the controller
+    Route::get('/payouts', [\App\Http\Controllers\PayoutController::class, 'index'])->name('payouts.index');
+    Route::get('/payouts/rules', [\App\Http\Controllers\PayoutController::class, 'rules'])->name('payouts.rules');
+    Route::post('/payouts/rules/import', [\App\Http\Controllers\PayoutController::class, 'importRules'])->name('payouts.rules.import');
+
     // FOS assignment list (manager / TCO / product manager / product)
     Route::get('/fos-mapping', [\App\Http\Controllers\FosMappingController::class, 'index'])->name('fos-mapping.index');
     Route::post('/fos-mapping/upload', [\App\Http\Controllers\FosMappingController::class, 'upload'])->name('fos-mapping.upload');

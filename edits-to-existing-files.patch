@@ -1,0 +1,93 @@
+--- a/routes/web.php
++++ b/routes/web.php
+@@ -223,6 +223,11 @@
+     Route::post('/collections/{receipt}/reject', [CollectionReceiptController::class, 'reject'])->name('collections.reject');
+     Route::delete('/collections/{receipt}', [CollectionReceiptController::class, 'destroy'])->name('collections.destroy');
+ 
++    // FOS payout: structure (rules) and monthly payout per FOS; permissions are enforced inside the controller
++    Route::get('/payouts', [\App\Http\Controllers\PayoutController::class, 'index'])->name('payouts.index');
++    Route::get('/payouts/rules', [\App\Http\Controllers\PayoutController::class, 'rules'])->name('payouts.rules');
++    Route::post('/payouts/rules/import', [\App\Http\Controllers\PayoutController::class, 'importRules'])->name('payouts.rules.import');
++
+     // FOS assignment list (manager / TCO / product manager / product)
+     Route::get('/fos-mapping', [\App\Http\Controllers\FosMappingController::class, 'index'])->name('fos-mapping.index');
+     Route::post('/fos-mapping/upload', [\App\Http\Controllers\FosMappingController::class, 'upload'])->name('fos-mapping.upload');
+--- a/resources/views/layouts/app.blade.php
++++ b/resources/views/layouts/app.blade.php
+@@ -226,6 +226,19 @@
+                 </a>
+                 @endif
+ 
++                @if(auth()->user()->can('agency_payout.view'))
++                <a href="{{ route('payouts.index') }}" class="menu-item {{ request()->routeIs('payouts.*') ? 'active' : '' }}">
++                    <i class="bi bi-cash-coin"></i>
++                    <span>FOS Payout</span>
++                </a>
++                @if(request()->routeIs('payouts.*'))
++                <div class="menu-sub">
++                    <a href="{{ route('payouts.index') }}" class="{{ request()->routeIs('payouts.index') ? 'active' : '' }}">Monthly Payout</a>
++                    <a href="{{ route('payouts.rules') }}" class="{{ request()->routeIs('payouts.rules*') ? 'active' : '' }}">Payout Structure</a>
++                </div>
++                @endif
++                @endif
++
+                 @if(auth()->user()->can('payroll.view'))
+                 <a href="#" class="menu-item">
+                     <i class="bi bi-receipt"></i>
+--- a/app/Http/Controllers/FosMappingController.php
++++ b/app/Http/Controllers/FosMappingController.php
+@@ -95,8 +95,22 @@
+         abort_unless($request->user()->can('employees.edit'), 403);
+         $this->ensureFos($employee);
+ 
++        $office = $employee->load('officeDetails')->officeDetails;
++        $products = array_map('strtoupper', $employee->product_list);
++        // Payout slabs that apply to this FOS (their branch + finance, and their products); only for people who may see payouts
++        $payoutRules = $request->user()->can('agency_payout.view') && $office?->branch_name && $office?->finance_name
++            ? \App\Models\PayoutRule::active()
++                ->where('allocation_type', 'ALLOCATED')
++                ->where('branch_name', strtoupper($office->branch_name))
++                ->where('finance_name', strtoupper($office->finance_name))
++                ->where(fn ($q) => $q->whereNull('product')->orWhereIn('product', $products ?: ['__none__']))
++                ->whereNotNull('slab_from')
++                ->orderBy('product')->orderBy('bucket')->orderBy('case_status')->orderBy('slab_from')->limit(300)->get()
++            : null;
++
+         return view('fos-mapping.edit', [
+-            'employee' => $employee->load('officeDetails'),
++            'payoutRules' => $payoutRules,
++            'employee' => $employee,
+             'office' => $employee->officeDetails,
+             'managers' => EmployeeOfficeDetail::managerNames(),
+             'teamLeaders' => EmployeeOfficeDetail::namesByType('TLD'),
+--- a/resources/views/fos-mapping/edit.blade.php
++++ b/resources/views/fos-mapping/edit.blade.php
+@@ -34,5 +34,28 @@
+             <a href="{{ route('fos-mapping.index') }}" class="btn btn-light border">Cancel</a>
+         </div>
+     </form>
++
++    @if($payoutRules !== null)
++    <div class="card border-0 shadow-sm mb-5">
++        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
++            <h6 class="fw-bold mb-0"><i class="bi bi-cash-coin me-2 text-primary"></i>Payout slabs for {{ $office->branch_name }} · {{ $office->finance_name }}</h6>
++            <a href="{{ route('payouts.rules', ['branch' => strtoupper($office->branch_name), 'finance' => strtoupper($office->finance_name)]) }}" class="small">Open payout structure</a>
++        </div>
++        <div class="table-responsive" style="max-height:360px">
++            <table class="table table-sm table-hover align-middle mb-0 text-nowrap" style="font-size:.85rem;">
++                <thead class="table-light"><tr><th>Product</th><th>Bucket</th><th>Status</th><th>Resolution slab</th><th class="text-end">Payout %</th><th class="text-end">Rate / case</th></tr></thead>
++                <tbody>
++                @forelse($payoutRules as $r)
++                    <tr><td>{{ $r->product ?: 'Any' }}</td><td>{{ $r->bucket ?: 'Any' }}</td><td>{{ strtoupper($r->case_status) }}</td><td>{{ $r->slabLabel() }}</td>
++                        <td class="text-end">{{ $r->payout_percent !== null ? rtrim(rtrim(number_format($r->payout_percent, 2), '0'), '.') : '' }}</td>
++                        <td class="text-end">{{ $r->pay_rate_per_case !== null ? rtrim(rtrim(number_format($r->pay_rate_per_case, 2), '0'), '.') : '' }}</td></tr>
++                @empty
++                    <tr><td colspan="6" class="text-center text-muted py-3">No payout slab found for this branch, finance and product. Save the mapping, or check the payout structure.</td></tr>
++                @endforelse
++                </tbody>
++            </table>
++        </div>
++    </div>
++    @endif
+ </div>
+ @endsection

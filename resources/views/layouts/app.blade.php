@@ -226,6 +226,19 @@
                 </a>
                 @endif
 
+                @if(auth()->user()->can('agency_payout.view'))
+                <a href="{{ route('payouts.index') }}" class="menu-item {{ request()->routeIs('payouts.*') ? 'active' : '' }}">
+                    <i class="bi bi-cash-coin"></i>
+                    <span>FOS Payout</span>
+                </a>
+                @if(request()->routeIs('payouts.*'))
+                <div class="menu-sub">
+                    <a href="{{ route('payouts.index') }}" class="{{ request()->routeIs('payouts.index') ? 'active' : '' }}">Monthly Payout</a>
+                    <a href="{{ route('payouts.rules') }}" class="{{ request()->routeIs('payouts.rules*') ? 'active' : '' }}">Payout Structure</a>
+                </div>
+                @endif
+                @endif
+
                 @if(auth()->user()->can('payroll.view'))
                 <a href="#" class="menu-item">
                     <i class="bi bi-receipt"></i>

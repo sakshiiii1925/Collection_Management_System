@@ -34,5 +34,28 @@
             <a href="{{ route('fos-mapping.index') }}" class="btn btn-light border">Cancel</a>
         </div>
     </form>
+
+    @if($payoutRules !== null)
+    <div class="card border-0 shadow-sm mb-5">
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+            <h6 class="fw-bold mb-0"><i class="bi bi-cash-coin me-2 text-primary"></i>Payout slabs for {{ $office->branch_name }} · {{ $office->finance_name }}</h6>
+            <a href="{{ route('payouts.rules', ['branch' => strtoupper($office->branch_name), 'finance' => strtoupper($office->finance_name)]) }}" class="small">Open payout structure</a>
+        </div>
+        <div class="table-responsive" style="max-height:360px">
+            <table class="table table-sm table-hover align-middle mb-0 text-nowrap" style="font-size:.85rem;">
+                <thead class="table-light"><tr><th>Product</th><th>Bucket</th><th>Status</th><th>Resolution slab</th><th class="text-end">Payout %</th><th class="text-end">Rate / case</th></tr></thead>
+                <tbody>
+                @forelse($payoutRules as $r)
+                    <tr><td>{{ $r->product ?: 'Any' }}</td><td>{{ $r->bucket ?: 'Any' }}</td><td>{{ strtoupper($r->case_status) }}</td><td>{{ $r->slabLabel() }}</td>
+                        <td class="text-end">{{ $r->payout_percent !== null ? rtrim(rtrim(number_format($r->payout_percent, 2), '0'), '.') : '' }}</td>
+                        <td class="text-end">{{ $r->pay_rate_per_case !== null ? rtrim(rtrim(number_format($r->pay_rate_per_case, 2), '0'), '.') : '' }}</td></tr>
+                @empty
+                    <tr><td colspan="6" class="text-center text-muted py-3">No payout slab found for this branch, finance and product. Save the mapping, or check the payout structure.</td></tr>
+                @endforelse
+                </tbody>
+            </table>
+        </div>
+    </div>
+    @endif
 </div>
 @endsection
