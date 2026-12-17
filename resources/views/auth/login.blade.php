@@ -180,7 +180,7 @@
         </div>
 
         <div class="footer-text">
-            © {{ date('Y') }} OKISPL. All rights reserved.
+            © {{ date('Y') }} OKISPL. All rights reserved by okispl.
         
         </div>
 
