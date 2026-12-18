@@ -321,16 +321,23 @@ class AllocationImportController extends Controller implements HasMiddleware
         }
         $agencies = Agency::all();
         $employees = ['FOS' => $this->employeeMap('FOS'), 'TCO' => $this->employeeMap('TCO')];
-        // FOS Mapping: FOS code => the telecaller (TCO) mapped to that FOS, used when the file names no TCO
+        // FOS Mapping: FOS code => the telecaller (TCO) mapped to that FOS, per product ('' = the FOS default),
+        // used when the file names no TCO
         $mappedTco = [];
         $tcoByName = [];
         foreach ($employees['TCO'] as $t) {
             $tcoByName[strtoupper(trim($t['name']))] = $t;
         }
-        foreach (Employee::ofType(['FOS'])->with('officeDetails:id,employee_id,telecaller_name')->get(['id', 'employee_id']) as $f) {
-            $tn = strtoupper(trim((string) $f->officeDetails?->telecaller_name));
-            if ($tn !== '' && isset($tcoByName[$tn])) {
-                $mappedTco[$this->empCode($f->employee_id)] = $tcoByName[$tn];
+        $tcoOf = fn (?string $name) => $tcoByName[strtoupper(trim((string) $name))] ?? null;
+        foreach (Employee::ofType(['FOS'])->with(['officeDetails:id,employee_id,telecaller_name', 'productManagers:id,employee_id,product,telecaller_name'])->get(['id', 'employee_id']) as $f) {
+            $code = $this->empCode($f->employee_id);
+            if ($t = $tcoOf($f->officeDetails?->telecaller_name)) {
+                $mappedTco[$code][''] = $t;
+            }
+            foreach ($f->productManagers as $row) {
+                if ($t = $tcoOf($row->telecaller_name)) {
+                    $mappedTco[$code][strtoupper(trim($row->product))] = $t;
+                }
             }
         }
         $everyone = [];
@@ -433,10 +440,11 @@ class AllocationImportController extends Controller implements HasMiddleware
             foreach (['FOS' => ['fos_emp_id', 'fos_name'], 'TCO' => ['tco_emp_id', 'tele_caller']] as $type => $cols) {
                 $raw = ($r[$cols[0]] ?? '') !== '' ? $r[$cols[0]] : ($r[$cols[1]] ?? '');
                 $code = $this->empCode(preg_match('/^\s*(\d+)/', (string) $raw, $m) ? $m[1] : $raw);
-                if ($code === '' && $type === 'TCO' && isset($fosCode) && isset($mappedTco[$fosCode])) {
-                    // no TCO in the file: take the telecaller mapped to this FOS in FOS Mapping
-                    $targets['TCO'] = $mappedTco[$fosCode]['id'];
-                    $names['TCO'] = $mappedTco[$fosCode]['name'];
+                $mapped = isset($fosCode) ? ($mappedTco[$fosCode][strtoupper(trim((string) ($r['product'] ?? '')))] ?? $mappedTco[$fosCode][''] ?? null) : null;
+                if ($code === '' && $type === 'TCO' && $mapped) {
+                    // no TCO in the file: take the telecaller mapped to this FOS (for this product) in FOS Mapping
+                    $targets['TCO'] = $mapped['id'];
+                    $names['TCO'] = $mapped['name'];
 
                     continue;
                 }

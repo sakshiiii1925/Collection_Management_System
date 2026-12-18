@@ -96,6 +96,63 @@ public function employee(): HasOne
         return array_values(array_filter(array_map('trim', explode(',', (string) $this->product)), 'strlen'));
     }
 
+    /** Product Managers chosen per product for this FOS. */
+    public function productManagers(): HasMany
+    {
+        return $this->hasMany(FosProductManager::class, 'employee_id');
+    }
+
+    /**
+     * One mapping field (team_leader_name, product_manager_name, manager_name, telecaller_name, finance_name) of this FOS
+     * for one product: the one chosen for that product, else the FOS default of the mapping.
+     * Load `productManagers` and `officeDetails` first when looping.
+     */
+    public function mappingFor(?string $product, string $field): ?string
+    {
+        $key = strtoupper(trim((string) $product));
+        $row = $key === '' ? null : $this->productManagers->first(fn ($r) => strtoupper(trim($r->product)) === $key);
+
+        return ($row?->$field ?: null) ?: ($this->officeDetails?->$field ?: null);
+    }
+
+    /** Product Manager of this FOS for one product: the one chosen for that product, else the default one of the mapping. */
+    public function productManagerFor(?string $product): ?string
+    {
+        return $this->mappingFor($product, 'product_manager_name');
+    }
+
+    /** [product => name] of one mapping field for every product of the FOS (blank ones dropped). */
+    public function mappingByProduct(string $field): array
+    {
+        $out = [];
+        foreach ($this->product_list as $p) {
+            if ($name = $this->mappingFor($p, $field)) {
+                $out[$p] = $name;
+            }
+        }
+
+        return $out;
+    }
+
+    /** "TW: Ravi, CC: Sunil" - every product of the FOS with its person (the name only when all products share one). */
+    public function mappingSummary(string $field): string
+    {
+        $perProduct = $this->mappingByProduct($field);
+        if (! $perProduct) {
+            return (string) $this->officeDetails?->$field;
+        }
+        if (count(array_unique($perProduct)) === 1) {
+            return reset($perProduct);
+        }
+
+        return implode(', ', array_map(fn ($p, $n) => "$p: $n", array_keys($perProduct), $perProduct));
+    }
+
+    public function productManagerSummary(): string
+    {
+        return $this->mappingSummary('product_manager_name');
+    }
+
     /** Restrict a query to employees handling the given product (works with comma-separated values). */
     public function scopeHandlesProduct($query, string $product)
     {

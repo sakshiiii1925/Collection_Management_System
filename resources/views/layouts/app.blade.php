@@ -85,16 +85,18 @@
 
                 @if(auth()->user()->can('employees.view'))
                 <a href="{{ route('employees.index') }}"
-                    class="menu-item {{ request()->routeIs('employees.*', 'fos-mapping.*') ? 'active' : '' }}">
+                    class="menu-item {{ request()->routeIs('employees.*') ? 'active' : '' }}">
                     <i class="bi bi-people"></i>
                     <span>Employee Master</span>
                 </a>
-                @if(auth()->user()->can('fos.view') && request()->routeIs('employees.*', 'fos-mapping.*'))
-                <div class="menu-sub">
-                    <a href="{{ route('employees.index') }}" class="{{ request()->routeIs('employees.*') ? 'active' : '' }}">All Employees</a>
-                    <a href="{{ route('fos-mapping.index') }}" class="{{ request()->routeIs('fos-mapping.*') ? 'active' : '' }}">FOS Mapping</a>
-                </div>
                 @endif
+
+                {{-- FOS Mapping opens the Create Mapping page directly (the list is reached from the button on that page) --}}
+                @if(auth()->user()->can('fos.view'))
+                <a href="{{ auth()->user()->can('employees.edit') ? route('fos-mapping.create') : route('fos-mapping.index') }}" class="menu-item {{ request()->routeIs('fos-mapping.*') ? 'active' : '' }}">
+                    <i class="bi bi-diagram-3"></i>
+                    <span>FOS Mapping</span>
+                </a>
                 @endif
 
                 @if(auth()->user()->can('allocations.view'))
@@ -215,7 +217,7 @@
                 @endif
                 @endif
 
-                @if(auth()->user()->canAny(['agency_payout.view','payroll.view','reports.view']))
+                @if(auth()->user()->canAny(['agency_payout.view','payroll.view','reports.view','fos.view','collections.view']))
                 <div class="sidebar-label">FINANCE & REPORTS</div>
                 @endif
 
@@ -224,19 +226,6 @@
                     <i class="bi bi-wallet2"></i>
                     <span>Agency Payout</span>
                 </a>
-                @endif
-
-                @if(auth()->user()->can('agency_payout.view'))
-                <a href="{{ route('payouts.index') }}" class="menu-item {{ request()->routeIs('payouts.*') ? 'active' : '' }}">
-                    <i class="bi bi-cash-coin"></i>
-                    <span>FOS Payout</span>
-                </a>
-                @if(request()->routeIs('payouts.*'))
-                <div class="menu-sub">
-                    <a href="{{ route('payouts.index') }}" class="{{ request()->routeIs('payouts.index') ? 'active' : '' }}">Monthly Payout</a>
-                    <a href="{{ route('payouts.rules') }}" class="{{ request()->routeIs('payouts.rules*') ? 'active' : '' }}">Payout Structure</a>
-                </div>
-                @endif
                 @endif
 
                 @if(auth()->user()->can('payroll.view'))
@@ -258,6 +247,13 @@
                     <a href="{{ route('reports.ptp-master') }}" class="{{ request()->routeIs('reports.ptp-master*') ? 'active' : '' }}">PTP Master</a>
                 </div>
                 @endif
+                @endif
+
+                @if(auth()->user()->canAny(['reports.view', 'fos.view', 'collections.view']))
+                <a href="{{ route('resolution.index') }}" class="menu-item {{ request()->routeIs('resolution.*') ? 'active' : '' }}">
+                    <i class="bi bi-check2-circle"></i>
+                    <span>Resolution</span>
+                </a>
                 @endif
 
                 @if(auth()->user()->canAny(['settings.view', 'permissions.assign']))

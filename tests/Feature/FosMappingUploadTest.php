@@ -102,11 +102,15 @@ class FosMappingUploadTest extends TestCase
 
         $this->post('/fos-mapping/upload', ['file' => UploadedFile::fake()->createWithContent('map.csv', $csv)])
             ->assertSessionHas('success', 'Mapping upload finished: 1 updated, 0 unchanged, 1 skipped.')
-            ->assertSessionHas('upload_warnings', fn ($w) => count($w) === 1 && str_contains($w[0], 'Product Manager'));
+            ->assertSessionHas('upload_warnings', []); // a different Product Manager on a row is that product's own manager, not a clash
 
         $o = $fos->fresh()->officeDetails;
         $this->assertSame(['Vishal Londhe', 'Vishal Londhe', 'Vishal Raut', 'Id Only', 'MUTHOOT'],
             [$o->team_leader_name, $o->product_manager_name, $o->manager_name, $o->telecaller_name, $o->finance_name]);
         $this->assertSame('AUTO,PL', $fos->fresh()->product);
+        // each product has the Product Manager of its row; the first one stays the default
+        $fresh = $fos->fresh()->load(['officeDetails', 'productManagers']);
+        $this->assertSame('Vishal Londhe', $fresh->productManagerFor('AUTO'));
+        $this->assertSame('Vishal Raut', $fresh->productManagerFor('PL'));
     }
 }

@@ -233,6 +233,13 @@ class RoleDashboardController extends Controller
 
             case 'team-leader':
             case 'product-manager':
+                // a Product Manager's cases depend on the case's product (each product of a FOS can have its own manager)
+                if (! $everything) {
+                    $field = $type === 'team-leader' ? 'team_leader_name' : 'product_manager_name';
+                    $direct = $type === 'team-leader' ? 'team_leader_id' : 'product_manager_id';
+
+                    return $q->where(fn ($w) => $w->handledByPerson($field, $person->name_as_per_aadhaar)->orWhere($direct, $person->id));
+                }
                 $ids = $this->teamIds($type, $person, $everything);
                 $direct = $type === 'team-leader' ? 'team_leader_id' : 'product_manager_id';
                 return $q->where(fn ($w) => $w
@@ -259,6 +266,8 @@ class RoleDashboardController extends Controller
         return Employee::ofType(['FOS'])
             ->when(! $everything, fn ($q) => $q->where(fn ($w) => $w
                 ->whereHas('officeDetails', fn ($o) => $o->where($col, $person->name_as_per_aadhaar))
+                // FOS that have this person for one of their products
+                ->orWhereHas('productManagers', fn ($p) => $p->where($col, $person->name_as_per_aadhaar))
                 // FOS holding cases that the allocation file assigned to this person directly
                 ->orWhereIn('employees.id', \App\Models\CaseAllocation::whereNull('released_at')->where('role_type', 'FOS')
                     ->whereIn('case_id', CollectionCase::where($direct, $person->id)->select('id'))->select('employee_id'))))

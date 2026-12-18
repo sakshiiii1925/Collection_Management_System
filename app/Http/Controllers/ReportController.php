@@ -7,6 +7,7 @@ use App\Models\CollectionReceipt;
 use App\Models\Employee;
 use App\Models\FollowUp;
 use App\Support\SimpleXlsx;
+use App\Support\TableExport;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -22,7 +23,9 @@ class ReportController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware('permission:reports.view'),
+            new Middleware('permission:reports.view', except: ['resolution']),
+            // Resolution is also open to FOS / collection users (they only see their own cases, see CollectionCase::visibleTo)
+            new Middleware('permission:reports.view|fos.view|collections.view', only: ['resolution']),
             new Middleware('permission:reports.export', only: ['managerApprovalDownload', 'managerCheckingDownload', 'followUpSummaryDownload']),
         ];
     }
@@ -30,6 +33,50 @@ class ReportController extends Controller implements HasMiddleware
     public function index()
     {
         return redirect()->route('reports.manager-approval');
+    }
+
+    /** Resolution sidebar item: bucket-wise Flow / Stable / Normal / Rollback / Resolution, filtered by finance, product and FOS. */
+    public function resolution(Request $request, \App\Services\ResolutionReport $report)
+    {
+        $request->validate(['from' => ['nullable', 'date'], 'to' => ['nullable', 'date', 'after_or_equal:from']]);
+        $from = Carbon::parse($request->input('from', now()->startOfMonth()))->startOfDay();
+        $to = Carbon::parse($request->input('to', $from->copy()->endOfMonth()))->startOfDay();
+
+        $result = $report->build($request->user(), $from, $to, [
+            'finance' => $request->input('finance'), 'product' => $request->input('product'),
+            'fos_id' => $request->filled('fos_id') ? (int) $request->input('fos_id') : null,
+            'allocation' => $request->input('allocation'),
+        ]);
+
+        if (TableExport::wants($request)) {
+            abort_unless($request->user()->can('reports.export'), 403);
+
+            $detail = $request->boolean('detail');
+            $rows = $detail ? $report->flattenDetails($result) : $report->flatten($result);
+            $source = new class($rows) {
+                public function __construct(private array $rows) {}
+
+                public function chunk(int $size, callable $callback): void
+                {
+                    foreach (array_chunk($this->rows, $size) as $chunk) {
+                        $callback($chunk);
+                    }
+                }
+            };
+
+            return TableExport::send($request, $detail ? 'FOS_Resolution_Detail' : 'FOS_Resolution',
+                $detail ? \App\Services\ResolutionReport::DETAIL_HEADINGS : ['Bkt', 'Catg', 'Flow', 'Stable', 'Normal', 'Rollback', 'Resolution', 'Total'], $source, fn ($r) => $r);
+        }
+
+        $caseCol = fn (string $col) => CollectionCase::query()->whereNotNull($col)->where($col, '!=', '')
+            ->selectRaw('UPPER(TRIM(' . $col . ') ) as v')->distinct()->orderBy('v')->pluck('v');
+
+        return view('resolution.index', $result + [
+            'from' => $from, 'to' => $to,
+            'finances' => $caseCol('finance_name'), 'products' => $caseCol('product'),
+            'allocations' => \App\Services\ResolutionReport::ALLOCATION_TYPES,
+            'fosList' => Employee::whereHas('officeDetails', fn ($q) => $q->where('employee_type', 'FOS'))->orderBy('name_as_per_aadhaar')->get(['id', 'employee_id', 'name_as_per_aadhaar']),
+        ]);
     }
 
     // ------------------------------------------------------------------
@@ -53,7 +100,7 @@ class ReportController extends Controller implements HasMiddleware
         $receipts = CollectionReceipt::query()
             ->whereIn('case_id', $visible)
             ->whereDate('collected_on', '>=', $from->toDateString())->whereDate('collected_on', '<=', $to->toDateString())
-            ->with(['verifier:id,name', 'case.currentFos.employee.officeDetails', 'collector.officeDetails'])
+            ->with(['verifier:id,name', 'case.currentFos.employee.officeDetails', 'case.currentFos.employee.productManagers', 'collector.officeDetails'])
             ->get(['id', 'case_id', 'collected_by', 'status', 'amount', 'verified_by', 'verified_at', 'created_at', 'collected_on']);
 
         // "Manager" of a receipt = the manager set on the FOS Mapping of the case's FOS (else of the collector)
@@ -119,9 +166,11 @@ class ReportController extends Controller implements HasMiddleware
 
     private function managerName(CollectionReceipt $r): string
     {
-        $office = $r->case?->currentFos?->employee?->officeDetails ?? $r->collector?->officeDetails;
+        // the manager of the case's product (FOS Mapping), else the FOS default, else the collector's
+        $fos = $r->case?->currentFos?->employee;
+        $name = $fos?->mappingFor($r->case?->product, 'manager_name') ?: $r->collector?->officeDetails?->manager_name;
 
-        return trim((string) $office?->manager_name) ?: 'No manager mapped';
+        return trim((string) $name) ?: 'No manager mapped';
     }
 
     /** Manager checking sheet: one row per receipt, grouped by Manager (FOS Mapping). ?status=pending|verified|rejected|all, ?manager= */
@@ -136,7 +185,7 @@ class ReportController extends Controller implements HasMiddleware
             ->whereIn('case_id', $visible)
             ->whereDate('collected_on', '>=', $from->toDateString())->whereDate('collected_on', '<=', $to->toDateString())
             ->when($status !== 'all', fn ($q) => $q->where('status', $status))
-            ->with(['case.currentFos.employee.officeDetails', 'case.productManager', 'collector.officeDetails'])
+            ->with(['case.currentFos.employee.officeDetails', 'case.currentFos.employee.productManagers', 'case.productManager', 'collector.officeDetails'])
             ->orderBy('id')->get()
             ->map(fn ($r) => [$this->managerName($r), $r])
             ->when($request->filled('manager'), fn ($c) => $c->filter(fn ($p) => $p[0] === $request->manager))

@@ -338,7 +338,7 @@
                         'Finance' => $office->finance_name,
                         'Manager' => $office->manager_name,
                         'Team Leader' => $office->team_leader_name,
-                        'Product Manager' => $office->product_manager_name,
+                        'Product Manager' => $employee->productManagerSummary(),
                         'Telecaller' => $office->telecaller_name,
                         'Branch' => $office->branch_name,
                         'Area' => $office->area_name,

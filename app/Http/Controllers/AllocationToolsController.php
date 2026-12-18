@@ -59,7 +59,7 @@ class AllocationToolsController extends Controller implements HasMiddleware
             ->when($request->filled('product'), fn ($q) => $q->where('product', $request->product))
             ->when($request->filled('bucket'), fn ($q) => $q->where('bucket', $request->bucket))
             ->when($request->filled('product_manager'), fn ($q) => $q->where(fn ($w) => $w
-                ->whereHas('currentFos.employee.officeDetails', fn ($o) => $o->where('product_manager_name', $request->product_manager))
+                ->handledByProductManager($request->product_manager)
                 ->orWhereHas('productManager', fn ($o) => $o->where('name_as_per_aadhaar', $request->product_manager))))
             ->when($request->filled('fos_employee_id'), fn ($q) => $q->whereHas('currentFos', fn ($a) => $a->where('employee_id', $request->fos_employee_id)))
             ->when($request->filled('tco_employee_id'), fn ($q) => $q->whereHas('currentTco', fn ($a) => $a->where('employee_id', $request->tco_employee_id)))
@@ -74,7 +74,7 @@ class AllocationToolsController extends Controller implements HasMiddleware
     public function list(Request $request)
     {
         $cases = $this->listQuery($request)
-            ->with(['currentFos.employee.officeDetails', 'currentTco.employee', 'productManager'])
+            ->with(['currentFos.employee.officeDetails', 'currentFos.employee.productManagers', 'currentTco.employee', 'productManager'])
             ->orderBy('case_no')
             ->paginate(25)
             ->withQueryString();
@@ -114,7 +114,7 @@ class AllocationToolsController extends Controller implements HasMiddleware
             return $this->irDownload($request);
         }
 
-        $query = $this->periodQuery($request)->with(['case.branch', 'case.productManager', 'employee.officeDetails', 'allocator']);
+        $query = $this->periodQuery($request)->with(['case.branch', 'case.productManager', 'employee.officeDetails', 'employee.productManagers', 'allocator']);
 
         return $this->csv('allocation_report_' . $this->periodLabel($request) . '.csv', [
             'Allocated On', 'Finance', 'Product', 'Bucket', 'Loan No', 'Case No', 'Customer', 'Branch', 'DPD',
@@ -123,7 +123,7 @@ class AllocationToolsController extends Controller implements HasMiddleware
             $a->allocated_at?->format('Y-m-d H:i'), $a->case?->finance_name, $a->case?->product, $a->case?->bucket,
             $a->case?->loan_account_no, $a->case?->case_no, $a->case?->customer_name, $a->case?->branch?->name, $a->case?->dpd,
             $a->case?->outstanding_amount, $a->role_type, $a->employee?->employee_id, $a->employee?->name_as_per_aadhaar,
-            $a->employee?->officeDetails?->product_manager_name ?: $a->case?->productManager?->name_as_per_aadhaar, $a->employee?->officeDetails?->manager_name,
+            $a->employee?->productManagerFor($a->case?->product) ?: $a->case?->productManager?->name_as_per_aadhaar, $a->employee?->mappingFor($a->case?->product, 'manager_name'),
             $a->released_at ? 'Released' : 'Active', $a->released_at?->format('Y-m-d H:i'),
             $a->allocator?->name, $a->remarks,
         ]);
@@ -151,7 +151,7 @@ class AllocationToolsController extends Controller implements HasMiddleware
 
         $caseIds = $periodQuery()->reorder()->select('case_allocations.case_id')->distinct();
         $cases = CollectionCase::withTrashed()->whereIn('id', $caseIds)
-            ->with(['branch', 'agency', 'teamLeader', 'productManager', 'currentFos.employee.officeDetails', 'currentTco.employee']);
+            ->with(['branch', 'agency', 'teamLeader', 'productManager', 'currentFos.employee.officeDetails', 'currentFos.employee.productManagers', 'currentTco.employee']);
 
         $format = $this->allocationFileRow();
 
@@ -165,7 +165,7 @@ class AllocationToolsController extends Controller implements HasMiddleware
                 $last[$a->case_id][$a->role_type] = $a->employee_id;
             }
             if ($allocs->isNotEmpty()) {
-                $employees = Employee::withTrashed()->with('officeDetails')->whereIn('id', $allocs->pluck('employee_id')->unique())->get()->keyBy('id');
+                $employees = Employee::withTrashed()->with(['officeDetails', 'productManagers'])->whereIn('id', $allocs->pluck('employee_id')->unique())->get()->keyBy('id');
             }
 
             $rows = [];
@@ -245,9 +245,9 @@ class AllocationToolsController extends Controller implements HasMiddleware
                 $c->product, $bucket($c->bucket), $c->branch?->name, $c->extra('allocation') ?: 'ALLOCATED',
                 $c->source_case_status ?: (CollectionCase::STATUSES[$c->status] ?? $c->status),
                 $coded($fos), $c->agency?->name, $c->agency?->code, $c->extra('agency_branch'),
-                $coded($c->teamLeader) ?: $codedName($office?->team_leader_name),
-                $coded($c->productManager) ?: $codedName($office?->product_manager_name),
-                $codedName($office?->manager_name), $coded($tco),
+                $coded($c->teamLeader) ?: $codedName($fos?->mappingFor($c->product, 'team_leader_name')),
+                $coded($c->productManager) ?: $codedName($fos?->productManagerFor($c->product)),
+                $codedName($fos?->mappingFor($c->product, 'manager_name')), $coded($tco),
                 $c->extra('office_address'), $date($c->extra('disbursal_date')), $num($c->extra('foreclosure_amount')),
                 $num($c->extra('no_of_bounces')), $num($c->dpd ?: null), $num($c->dpd ?: null), $num($c->extra('tenure')), $c->extra('chq_no'),
                 $num($c->mad_amount), $num($c->extra('lbkt_amt')), $num($c->extra('rollback_amt')), $c->extra('case_type'),
@@ -293,7 +293,7 @@ class AllocationToolsController extends Controller implements HasMiddleware
         $xlsx = $type === 'xlsx';
 
         $query = $this->listQuery($request)
-            ->with(['currentFos.employee.officeDetails', 'currentTco.employee', 'productManager', 'teamLeader', 'branch', 'agency'])
+            ->with(['currentFos.employee.officeDetails', 'currentFos.employee.productManagers', 'currentTco.employee', 'productManager', 'teamLeader', 'branch', 'agency'])
             ->orderBy('case_no')->orderBy('id');
 
         if ($layout === 'file') {
@@ -309,7 +309,7 @@ class AllocationToolsController extends Controller implements HasMiddleware
                 $c->extra('alid') ?: $c->currentFos?->id, $c->currentFos?->employee?->name_as_per_aadhaar, $c->product, $c->bucket, $c->address,
                 $num($c->emi_amount), $num($c->extra('total_due_emi')), $num($c->extra('cbc')), $num($c->extra('lpp')),
                 $num($c->outstanding_amount), $num($c->pos_amount), $c->finance_name,
-                $c->currentFos?->employee?->officeDetails?->product_manager_name ?: $c->productManager?->name_as_per_aadhaar,
+                $c->currentFos?->employee?->productManagerFor($c->product) ?: $c->productManager?->name_as_per_aadhaar,
                 $c->currentTco?->employee?->name_as_per_aadhaar,
             ];
         }
@@ -525,7 +525,7 @@ class AllocationToolsController extends Controller implements HasMiddleware
             ->when($request->filled('bucket'), fn ($q) => $q->where('bucket', $request->bucket))
             ->when($request->filled('product'), fn ($q) => $q->where('product', $request->product))
             ->when($request->filled('product_manager'), fn ($q) => $q->where(fn ($w) => $w
-                ->whereHas('currentFos.employee.officeDetails', fn ($o) => $o->where('product_manager_name', $request->product_manager))
+                ->handledByProductManager($request->product_manager)
                 ->orWhereHas('productManager', fn ($o) => $o->where('name_as_per_aadhaar', $request->product_manager))))
             ->orderBy('case_no');
     }
@@ -545,7 +545,7 @@ class AllocationToolsController extends Controller implements HasMiddleware
     {
         $request->validate(['report_type' => [$this->isTcoOnly($request) ? 'nullable' : 'required', 'in:primary,cc']]);
 
-        $query = $this->downloadQuery($request)->with(['currentFos.employee.officeDetails', 'currentTco.employee', 'productManager']);
+        $query = $this->downloadQuery($request)->with(['currentFos.employee.officeDetails', 'currentFos.employee.productManagers', 'currentTco.employee', 'productManager']);
 
         return $this->csv(($this->isTcoOnly($request) ? 'tco_allocation' : $request->report_type . '_report') . '_' . now()->format('Ymd_His') . '.csv', [
             'Loan No', 'Customer Name', 'Case Status', 'Alid', 'FOS Name', 'Product', 'Bkt', 'Customer Resident Address', 'Emi Amount',
@@ -555,7 +555,7 @@ class AllocationToolsController extends Controller implements HasMiddleware
             $c->source_case_status ?: (CollectionCase::STATUSES[$c->status] ?? $c->status),
             $c->extra('alid') ?: $c->currentFos?->id, $c->currentFos?->employee?->name_as_per_aadhaar, $c->product, $c->bucket, $c->address,
             $c->emi_amount, $c->extra('total_due_emi'), $c->extra('cbc'), $c->extra('lpp'), $c->outstanding_amount, $c->pos_amount,
-            $c->finance_name, $c->currentFos?->employee?->officeDetails?->product_manager_name ?: $c->productManager?->name_as_per_aadhaar, $c->currentTco?->employee?->name_as_per_aadhaar,
+            $c->finance_name, $c->currentFos?->employee?->productManagerFor($c->product) ?: $c->productManager?->name_as_per_aadhaar, $c->currentTco?->employee?->name_as_per_aadhaar,
         ]);
     }
 

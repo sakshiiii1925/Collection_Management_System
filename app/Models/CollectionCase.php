@@ -202,6 +202,36 @@ class CollectionCase extends Model
      *  - Branch Manager: only cases of branches they manage
      *  - everyone else (Manager, Super Admin, ...): all cases
      */
+    /**
+     * Cases of the FOS products a person looks after, for one mapping field (product_manager_name, team_leader_name,
+     * manager_name or telecaller_name): the FOS has this person for the case's product, or - when the FOS has nobody
+     * chosen for that product - as the FOS default.
+     */
+    public function scopeHandledByPerson(Builder $q, string $field, string $name): Builder
+    {
+        $field = match ($field) {
+            'product_manager_name', 'team_leader_name', 'manager_name', 'telecaller_name' => $field,
+            default => throw new \InvalidArgumentException("Unknown mapping field {$field}"),
+        };
+        // the FOS's own row for the case's product
+        $override = fn ($x) => $x->selectRaw('1')->from('fos_product_managers as fpm')
+            ->whereColumn('fpm.employee_id', 'case_allocations.employee_id')
+            ->whereRaw('UPPER(TRIM(fpm.product)) = UPPER(TRIM(collection_cases.product))');
+        $named = fn ($x) => $x->whereNotNull("fpm.{$field}")->where("fpm.{$field}", '!=', '');
+
+        return $q->whereHas('currentAllocations', fn ($a) => $a->where('role_type', 'FOS')->where(fn ($w) => $w
+            ->whereExists(fn ($x) => $override($x)->where("fpm.{$field}", $name))
+            ->orWhere(fn ($d) => $d
+                ->whereIn('case_allocations.employee_id', EmployeeOfficeDetail::where('employee_type', 'FOS')->where($field, $name)->select('employee_id'))
+                ->whereNotExists(fn ($x) => $named($override($x))))));
+    }
+
+    /** Cases of the FOS products a Product Manager looks after. */
+    public function scopeHandledByProductManager(Builder $q, string $name): Builder
+    {
+        return $this->scopeHandledByPerson($q, 'product_manager_name', $name);
+    }
+
     public function scopeVisibleTo(Builder $q, User $user): Builder
     {
         if ($user->hasAnyRole(['Super Admin', 'Manager'])) {
@@ -218,20 +248,20 @@ class CollectionCase extends Model
             return $q->whereIn('branch_id', Branch::where('branch_manager_id', $employeeId ?? 0)->pluck('id'));
         }
 
-        // Team Leader / Product Manager: only cases of the FOS mapped to them (same rule as their dashboard)
-        if ($user->hasAnyRole(['TEAM LEADER', 'Product Manager'])) {
-            $col = $user->hasRole('TEAM LEADER') ? 'team_leader_name' : 'product_manager_name';
+        // Product Manager: cases of the products they are Product Manager of (each product of a FOS can have its own),
+        // or cases whose allocation file names them directly
+        if ($user->hasRole('Product Manager') && ! $user->hasRole('TEAM LEADER')) {
             $name = Employee::where('id', $employeeId ?? 0)->value('name_as_per_aadhaar');
-            $fosIds = Employee::ofType(['FOS'])
-                ->whereHas('officeDetails', fn ($o) => $o->where($col, $name ?: '__none__'))
-                ->pluck('employees.id');
 
-            // ...or cases whose allocation file names this person as Team Leader / Product Manager (works without a FOS Mapping)
-            $direct = $user->hasRole('TEAM LEADER') ? 'team_leader_id' : 'product_manager_id';
+            return $q->where(fn ($w) => $w->handledByProductManager($name ?: '__none__')->orWhere('product_manager_id', $employeeId ?? 0));
+        }
 
-            return $q->where(fn ($w) => $w
-                ->whereHas('currentAllocations', fn ($a) => $a->where('role_type', 'FOS')->whereIn('employee_id', $fosIds))
-                ->orWhere($direct, $employeeId ?? 0));
+        // Team Leader: cases of the FOS products mapped to them (each product of a FOS can have its own Team Leader),
+        // or cases whose allocation file names them directly (works without a FOS Mapping)
+        if ($user->hasRole('TEAM LEADER')) {
+            $name = Employee::where('id', $employeeId ?? 0)->value('name_as_per_aadhaar');
+
+            return $q->where(fn ($w) => $w->handledByPerson('team_leader_name', $name ?: '__none__')->orWhere('team_leader_id', $employeeId ?? 0));
         }
 
         // TCO Manager: cases handled by tele callers

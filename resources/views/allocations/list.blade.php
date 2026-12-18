@@ -90,7 +90,7 @@
                         <td class="text-end">{{ $money($c->outstanding_amount) }}</td>
                         <td class="text-end">{{ $money($c->pos_amount) }}</td>
                         <td>{{ $c->finance_name ?: '-' }}</td>
-                        <td>{{ $c->currentFos?->employee?->officeDetails?->product_manager_name ?: ($c->productManager?->name_as_per_aadhaar ?: '-') }}</td>
+                        <td>{{ $c->currentFos?->employee?->productManagerFor($c->product) ?: ($c->productManager?->name_as_per_aadhaar ?: '-') }}</td>
                     </tr>
                 @empty
                     <tr><td colspan="16" class="text-center text-muted py-5">No allocated cases match.</td></tr>

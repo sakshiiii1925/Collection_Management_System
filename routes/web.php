@@ -158,6 +158,7 @@ Route::middleware('auth')->group(function () {
     Route::put('/reports/ptp-master/{ptp}', [$ptp, 'update'])->name('reports.ptp-master.update');
     Route::get('/reports/follow-up-summary', [$reports, 'followUpSummary'])->name('reports.follow-up-summary');
     Route::get('/reports/follow-up-summary/download', [$reports, 'followUpSummaryDownload'])->name('reports.follow-up-summary.download');
+    Route::get('/resolution', [$reports, 'resolution'])->name('resolution.index');
 
     // ---- Follow-ups ----
     // A Product Manager sees only Customer Visit Response; the follow-up pages redirect there.
@@ -223,13 +224,13 @@ Route::middleware('auth')->group(function () {
     Route::post('/collections/{receipt}/reject', [CollectionReceiptController::class, 'reject'])->name('collections.reject');
     Route::delete('/collections/{receipt}', [CollectionReceiptController::class, 'destroy'])->name('collections.destroy');
 
-    // FOS payout: structure (rules) and monthly payout per FOS; permissions are enforced inside the controller
-    Route::get('/payouts', [\App\Http\Controllers\PayoutController::class, 'index'])->name('payouts.index');
-    Route::get('/payouts/rules', [\App\Http\Controllers\PayoutController::class, 'rules'])->name('payouts.rules');
-    Route::post('/payouts/rules/import', [\App\Http\Controllers\PayoutController::class, 'importRules'])->name('payouts.rules.import');
-
     // FOS assignment list (manager / TCO / product manager / product)
     Route::get('/fos-mapping', [\App\Http\Controllers\FosMappingController::class, 'index'])->name('fos-mapping.index');
+    Route::get('/fos-mapping/create', [\App\Http\Controllers\FosMappingController::class, 'create'])->name('fos-mapping.create');
+    Route::post('/fos-mapping', [\App\Http\Controllers\FosMappingController::class, 'store'])->name('fos-mapping.store');
+    Route::delete('/fos-mapping/{employee}/product/{product}', [\App\Http\Controllers\FosMappingController::class, 'destroyProduct'])->name('fos-mapping.product.destroy');
+    Route::get('/fos-mapping/bulk', [\App\Http\Controllers\FosMappingController::class, 'bulk'])->name('fos-mapping.bulk');
+    Route::post('/fos-mapping/bulk', [\App\Http\Controllers\FosMappingController::class, 'bulkSave'])->name('fos-mapping.bulk.save');
     Route::post('/fos-mapping/upload', [\App\Http\Controllers\FosMappingController::class, 'upload'])->name('fos-mapping.upload');
     Route::get('/fos-mapping/{employee}/edit', [\App\Http\Controllers\FosMappingController::class, 'edit'])->name('fos-mapping.edit');
     Route::put('/fos-mapping/{employee}', [\App\Http\Controllers\FosMappingController::class, 'update'])->name('fos-mapping.update');

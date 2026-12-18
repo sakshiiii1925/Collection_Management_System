@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Employee;
 use App\Models\EmployeeOfficeDetail;
+use App\Models\FosProductManager;
 use App\Support\SheetReader;
 use Illuminate\Http\Request;
 
@@ -28,14 +29,17 @@ class FosMappingController extends Controller
         abort_unless($request->user()->can('fos.view'), 403);
 
         $fos = Employee::query()
-            ->with('officeDetails')
-            ->whereHas('officeDetails', function ($q) use ($request) {
-                $q->where('employee_type', 'FOS')
-                    ->when($request->filled('branch_name'), fn ($w) => $w->where('branch_name', $request->branch_name))
-                    ->when($request->filled('finance_name'), fn ($w) => $w->where('finance_name', $request->finance_name))
-                    ->when($request->filled('manager_name'), fn ($w) => $w->where('manager_name', $request->manager_name))
-                    ->when($request->filled('telecaller_name'), fn ($w) => $w->where('telecaller_name', $request->telecaller_name))
-                    ->when($request->filled('product_manager_name'), fn ($w) => $w->where('product_manager_name', $request->product_manager_name));
+            ->with(['officeDetails', 'productManagers'])
+            ->whereHas('officeDetails', fn ($q) => $q->where('employee_type', 'FOS')
+                ->when($request->filled('branch_name'), fn ($w) => $w->where('branch_name', $request->branch_name)))
+            // finance, manager, team leader, product manager, telecaller: the FOS default, or the one chosen for a product
+            // (for the filtered product, if one is chosen)
+            ->tap(function ($q) use ($request) {
+                foreach (['finance_name', 'manager_name', 'team_leader_name', 'product_manager_name', 'telecaller_name'] as $field) {
+                    if ($request->filled($field)) {
+                        $this->mappedTo($q, $field, $request->input($field), $request->input('product'));
+                    }
+                }
             })
             ->when($request->filled('product'), fn ($q) => $q->handlesProduct($request->product))
             ->when($request->filled('search'), function ($q) use ($request) {
@@ -44,15 +48,30 @@ class FosMappingController extends Controller
             })
             ->orderBy('name_as_per_aadhaar');
 
-        // The same columns as the upload file, so it can be filled in and uploaded back
+        // The same columns as the upload file, so it can be filled in and uploaded back: one row per FOS and product,
+        // each with that product's Product Manager
         if (\App\Support\TableExport::wants($request) && $request->query('layout') === 'upload') {
-            return \App\Support\TableExport::send($request, 'FOS_Mapping_Upload', self::UPLOAD_HEADINGS,
-                $fos->reorder()->orderBy('employees.id'),
-                fn ($e) => [
-                    $e->employee_id, implode(', ', $e->product_list), $e->officeDetails?->team_leader_name,
-                    $e->officeDetails?->product_manager_name, $e->officeDetails?->manager_name,
-                    $e->officeDetails?->telecaller_name, $e->officeDetails?->finance_name,
-                ]);
+            $rows = [];
+            foreach ($fos->reorder()->orderBy('employees.id')->get() as $e) {
+                foreach ($e->product_list ?: [null] as $product) {
+                    $rows[] = [
+                        $e->employee_id, $product, $e->mappingFor($product, 'team_leader_name'), $e->mappingFor($product, 'product_manager_name'),
+                        $e->mappingFor($product, 'manager_name'), $e->mappingFor($product, 'telecaller_name'), $e->mappingFor($product, 'finance_name'),
+                    ];
+                }
+            }
+
+            return \App\Support\TableExport::send($request, 'FOS_Mapping_Upload', self::UPLOAD_HEADINGS, new class($rows)
+            {
+                public function __construct(private array $rows) {}
+
+                public function chunk(int $size, callable $callback): void
+                {
+                    foreach (array_chunk($this->rows, $size) as $chunk) {
+                        $callback($chunk);
+                    }
+                }
+            }, fn ($row) => $row);
         }
 
         if (\App\Support\TableExport::wants($request)) {
@@ -61,20 +80,31 @@ class FosMappingController extends Controller
                 $fos->reorder()->orderBy('employees.id'),
                 fn ($e) => [
                     $e->employee_id, $e->name_as_per_aadhaar, $e->officeDetails?->branch_name, $e->officeDetails?->area_name,
-                    $e->officeDetails?->finance_name, implode(', ', $e->product_list), $e->officeDetails?->manager_name,
-                    $e->officeDetails?->team_leader_name, $e->officeDetails?->product_manager_name, $e->officeDetails?->telecaller_name,
+                    $e->mappingSummary('finance_name'), implode(', ', $e->product_list), $e->mappingSummary('manager_name'),
+                    $e->mappingSummary('team_leader_name'), $e->mappingSummary('product_manager_name'), $e->mappingSummary('telecaller_name'),
                 ]);
         }
 
         $fos = $fos->paginate(20)->withQueryString();
 
         $distinct = fn (string $col) => EmployeeOfficeDetail::where('employee_type', 'FOS')
-            ->whereNotNull($col)->where($col, '!=', '')->distinct()->orderBy($col)->pluck($col);
+            ->whereNotNull($col)->where($col, '!=', '')->pluck($col)
+            ->merge(FosProductManager::query()->whereNotNull($col)->where($col, '!=', '')->pluck($col))->unique()->sort()->values();
 
         $total = Employee::whereHas('officeDetails', fn ($q) => $q->where('employee_type', 'FOS'))->count();
-        $unmapped = Employee::whereHas('officeDetails', fn ($q) => $q->where('employee_type', 'FOS')
-            ->where(fn ($w) => $w->whereNull('manager_name')->orWhereNull('telecaller_name')->orWhereNull('product_manager_name')
-                ->orWhere('manager_name', '')->orWhere('telecaller_name', '')->orWhere('product_manager_name', '')))->count();
+        // incomplete = some product (or the FOS itself when it has none) lacks a Manager, Telecaller or Product Manager
+        $unmapped = Employee::with(['officeDetails', 'productManagers'])->whereHas('officeDetails', fn ($q) => $q->where('employee_type', 'FOS'))->get()
+            ->filter(function ($e) {
+                foreach ($e->product_list ?: [null] as $product) {
+                    foreach (['manager_name', 'telecaller_name', 'product_manager_name'] as $field) {
+                        if (! $e->mappingFor($product, $field)) {
+                            return true;
+                        }
+                    }
+                }
+
+                return false;
+            })->count();
 
         return view('fos-mapping.index', [
             'fos' => $fos,
@@ -84,9 +114,218 @@ class FosMappingController extends Controller
             'finances' => EmployeeOfficeDetail::FINANCES,
             'products' => EmployeeOfficeDetail::PRODUCTS,
             'managers' => $distinct('manager_name'),
+            'teamLeaders' => $distinct('team_leader_name'),
             'telecallers' => $distinct('telecaller_name'),
             'productManagers' => $distinct('product_manager_name'),
         ]);
+    }
+
+    /** Names for the bulk screen dropdowns. */
+    private function bulkLists(): array
+    {
+        return [
+            'managers' => EmployeeOfficeDetail::managerNames(),
+            'teamLeaders' => EmployeeOfficeDetail::namesByType('TLD'),
+            'telecallers' => EmployeeOfficeDetail::namesByType('TCO'),
+            'productManagers' => EmployeeOfficeDetail::productManagerNames(),
+        ];
+    }
+
+    /**
+     * Create page: pick a FOS, a product and who looks after it, then Create. A FOS can be mapped many times
+     * (once per product); after each Create the page comes back with that FOS selected and its mappings listed.
+     */
+    public function create(Request $request)
+    {
+        abort_unless($request->user()->can('employees.edit'), 403);
+
+        $employee = $request->filled('fos')
+            ? Employee::with(['officeDetails', 'productManagers'])->whereKey($request->fos)->first()
+            : null;
+        if ($employee) {
+            $this->ensureFos($employee);
+        }
+
+        return view('fos-mapping.create', [
+            'employee' => $employee,
+            'fosList' => Employee::whereHas('officeDetails', fn ($q) => $q->where('employee_type', 'FOS'))
+                ->orderBy('name_as_per_aadhaar')->get(['id', 'employee_id', 'name_as_per_aadhaar']),
+            'products' => EmployeeOfficeDetail::PRODUCTS,
+            'finances' => EmployeeOfficeDetail::FINANCES,
+        ] + $this->bulkLists());
+    }
+
+    public function store(Request $request)
+    {
+        abort_unless($request->user()->can('employees.edit'), 403);
+        $lists = $this->bulkLists();
+        $in = fn (array $names) => ['nullable', 'string', \Illuminate\Validation\Rule::in($names)];
+
+        $data = $request->validate([
+            'employee_id' => ['required', 'integer', 'exists:employees,id'],
+            'product' => ['required', 'in:' . implode(',', EmployeeOfficeDetail::PRODUCTS)],
+            'team_leader_name' => $in($lists['teamLeaders']),
+            'product_manager_name' => $in($lists['productManagers']),
+            'manager_name' => $in($lists['managers']),
+            'telecaller_name' => $in($lists['telecallers']),
+            'finance_name' => ['nullable', 'in:' . implode(',', EmployeeOfficeDetail::FINANCES)],
+        ], [
+            'employee_id.required' => 'Choose the FOS.',
+            'product.required' => 'Choose the product.',
+        ]);
+
+        $employee = Employee::with(['officeDetails', 'productManagers'])->findOrFail($data['employee_id']);
+        $this->ensureFos($employee);
+
+        $fields = array_filter(array_intersect_key($data, array_flip(FosProductManager::FIELDS)), 'filled');
+        if (! $fields) {
+            return back()->withInput()->withErrors(['team_leader_name' => 'Choose at least one of Team Leader, Product Manager, Manager, Telecaller or Finance.']);
+        }
+        if ($employee->productManagers->contains(fn ($r) => strtoupper(trim($r->product)) === $data['product'])) {
+            return back()->withInput()->withErrors(['product' => $employee->name_as_per_aadhaar . ' is already mapped for ' . $data['product'] . '. Use Edit on the list below to change it.']);
+        }
+
+        \Illuminate\Support\Facades\DB::transaction(function () use ($employee, $data, $fields) {
+            if (! in_array($data['product'], $employee->product_list, true)) {
+                $employee->update(['product' => [...$employee->product_list, $data['product']]]);
+            }
+            $employee->productManagers()->create(['product' => $data['product']] + $fields);
+            // the first mapping of a FOS also becomes its default for anything left blank
+            $office = $employee->officeDetails;
+            foreach ($fields as $field => $value) {
+                if (blank($office->$field)) {
+                    $office->$field = $value;
+                }
+            }
+            $office->save();
+        });
+
+        return redirect()->route('fos-mapping.create', ['fos' => $employee->id])
+            ->with('success', $employee->name_as_per_aadhaar . ' mapped for ' . $data['product'] . '. Add another product below, or go back to the list.');
+    }
+
+    /** Remove the mapping of one product of a FOS (the product then uses the FOS defaults). */
+    public function destroyProduct(Request $request, Employee $employee, string $product)
+    {
+        abort_unless($request->user()->can('employees.edit'), 403);
+        $this->ensureFos($employee);
+
+        $employee->productManagers()->where('product', $product)->delete();
+
+        return redirect()->route('fos-mapping.create', ['fos' => $employee->id])
+            ->with('success', "$product mapping removed for {$employee->name_as_per_aadhaar}.");
+    }
+
+    /** Restrict FOS to those mapped to $value for a field: as the FOS default, or for a product (the given one, if any). */
+    private function mappedTo($q, string $field, string $value, ?string $product = null)
+    {
+        return $q->where(fn ($w) => $w
+            ->whereHas('officeDetails', fn ($o) => $o->where($field, $value))
+            ->orWhereHas('productManagers', fn ($p) => $p->where($field, $value)->when($product, fn ($x) => $x->where('product', $product))));
+    }
+
+    /**
+     * Bulk "assign by product": filter the FOS, tick many, choose a product and who looks after it (Product Manager,
+     * Team Leader, Manager, Telecaller, Finance), save once. The people chosen apply to that product only.
+     */
+    public function bulk(Request $request)
+    {
+        abort_unless($request->user()->can('employees.edit'), 403);
+
+        $fos = Employee::query()
+            ->with(['officeDetails', 'productManagers'])
+            ->whereHas('officeDetails', fn ($q) => $q->where('employee_type', 'FOS')
+                ->when($request->filled('branch_name'), fn ($w) => $w->where('branch_name', $request->branch_name)))
+            ->tap(function ($q) use ($request) {
+                foreach (['finance_name', 'manager_name', 'team_leader_name', 'telecaller_name'] as $field) {
+                    if ($request->filled($field)) {
+                        $this->mappedTo($q, $field, $request->input($field), $request->input('has_product'));
+                    }
+                }
+            })
+            ->when($request->filled('has_product'), fn ($q) => $q->handlesProduct($request->has_product))
+            ->when($request->input('show') === 'no_pm' && $request->filled('has_product'), fn ($q) => $q
+                ->whereDoesntHave('productManagers', fn ($p) => $p->where('product', $request->has_product)->whereNotNull('product_manager_name')->where('product_manager_name', '!=', '')))
+            ->when($request->filled('search'), function ($q) use ($request) {
+                $t = '%' . trim($request->search) . '%';
+                $q->where(fn ($w) => $w->where('name_as_per_aadhaar', 'like', $t)->orWhere('employee_id', 'like', $t));
+            })
+            ->orderBy('name_as_per_aadhaar');
+
+        $limit = 500;
+        $total = (clone $fos)->count();
+
+        return view('fos-mapping.bulk', [
+            'fos' => $fos->limit($limit)->get(),
+            'total' => $total,
+            'limit' => $limit,
+            'branches' => EmployeeOfficeDetail::BRANCHES,
+            'finances' => EmployeeOfficeDetail::FINANCES,
+            'products' => EmployeeOfficeDetail::PRODUCTS,
+        ] + $this->bulkLists());
+    }
+
+    public function bulkSave(Request $request)
+    {
+        abort_unless($request->user()->can('employees.edit'), 403);
+        $lists = $this->bulkLists();
+        $in = fn (array $names) => ['nullable', 'string', \Illuminate\Validation\Rule::in($names)];
+
+        $data = $request->validate([
+            'ids' => ['required', 'array', 'min:1'],
+            'ids.*' => ['integer'],
+            'action' => ['required', 'in:assign,clear'],
+            'product' => ['required', 'in:' . implode(',', EmployeeOfficeDetail::PRODUCTS)],
+            'product_manager_name' => $in($lists['productManagers']),
+            'add_product' => ['nullable', 'boolean'],
+            'manager_name' => $in($lists['managers']),
+            'team_leader_name' => $in($lists['teamLeaders']),
+            'telecaller_name' => $in($lists['telecallers']),
+            'finance_name' => ['nullable', 'in:' . implode(',', EmployeeOfficeDetail::FINANCES)],
+        ], [
+            'ids.required' => 'Tick at least one FOS.',
+        ]);
+        // what to set for this product: only the boxes that were filled in (a blank box keeps the current value)
+        $set = array_filter(array_intersect_key($data, array_flip(FosProductManager::FIELDS)), 'filled');
+        if ($data['action'] === 'assign' && ! $set) {
+            return back()->withInput()->withErrors(['product_manager_name' => 'Choose at least the Product Manager (or Team Leader, Manager, Telecaller, Finance) of ' . $data['product'] . '.']);
+        }
+
+        $employees = Employee::with(['officeDetails', 'productManagers'])
+            ->whereIn('id', $data['ids'])
+            ->whereHas('officeDetails', fn ($q) => $q->where('employee_type', 'FOS'))
+            ->get();
+
+        $done = 0;
+        $skipped = [];
+        \Illuminate\Support\Facades\DB::transaction(function () use ($employees, $data, $set, &$done, &$skipped) {
+            foreach ($employees as $employee) {
+                $product = $data['product'];
+                if ($data['action'] === 'clear') {
+                    $employee->productManagers()->where('product', $product)->delete();
+                } else {
+                    if (! in_array($product, $employee->product_list, true)) {
+                        if (empty($data['add_product'])) {
+                            $skipped[] = $employee->employee_id . ' ' . $employee->name_as_per_aadhaar;
+                            continue;
+                        }
+                        $employee->update(['product' => [...$employee->product_list, $product]]);
+                    }
+                    $employee->productManagers()->updateOrCreate(['product' => $product], $set);
+                }
+                $done++;
+            }
+        });
+
+        $msg = $data['action'] === 'clear'
+            ? "{$data['product']} mapping cleared for $done FOS (they use their default mapping for it now)."
+            : "{$data['product']} mapping saved for $done FOS.";
+        if ($skipped) {
+            $msg .= ' Skipped ' . count($skipped) . ' that do not handle ' . $data['product'] . ' (tick "Also add this product" to include them): ' . implode(', ', array_slice($skipped, 0, 10)) . (count($skipped) > 10 ? '…' : '');
+        }
+
+        return redirect()->route('fos-mapping.bulk', $request->only(['branch_name', 'finance_name', 'manager_name', 'team_leader_name', 'telecaller_name', 'has_product', 'show', 'search']))
+            ->with('success', $msg);
     }
 
     /** Edit the mapping of one FOS (a sub-part of Employee Master). */
@@ -95,31 +334,27 @@ class FosMappingController extends Controller
         abort_unless($request->user()->can('employees.edit'), 403);
         $this->ensureFos($employee);
 
-        $office = $employee->load('officeDetails')->officeDetails;
+        $office = $employee->load(['officeDetails', 'productManagers'])->officeDetails;
         // the upload accepts any employee, so keep the saved name in its list
         $with = fn (array $names, ?string $current) => $current && ! in_array($current, $names, true) ? [...$names, $current] : $names;
-
-        $products = array_map('strtoupper', $employee->product_list);
-        // Payout slabs that apply to this FOS (their branch + finance, and their products); only for people who may see payouts
-        $payoutRules = $request->user()->can('agency_payout.view') && $office?->branch_name && $office?->finance_name
-            ? \App\Models\PayoutRule::active()
-                ->where('allocation_type', 'ALLOCATED')
-                ->where('branch_name', strtoupper($office->branch_name))
-                ->where('finance_name', strtoupper($office->finance_name))
-                ->where(fn ($q) => $q->whereNull('product')->orWhereIn('product', $products ?: ['__none__']))
-                ->whereNotNull('slab_from')
-                ->orderBy('product')->orderBy('bucket')->orderBy('case_status')->orderBy('slab_from')->limit(300)->get()
-            : null;
-
-        return view('fos-mapping.edit', [
-            'payoutRules' => $payoutRules,
-            'employee' => $employee,
-            'office' => $office,
+        $lists = [
             'managers' => $with(EmployeeOfficeDetail::managerNames(), $office?->manager_name),
             'teamLeaders' => $with(EmployeeOfficeDetail::namesByType('TLD'), $office?->team_leader_name),
             'productManagers' => $with(EmployeeOfficeDetail::productManagerNames(), $office?->product_manager_name),
             'telecallers' => $with(EmployeeOfficeDetail::namesByType('TCO'), $office?->telecaller_name),
-        ]);
+        ];
+        // every name already saved for a product stays selectable
+        foreach (['managers' => 'manager_name', 'teamLeaders' => 'team_leader_name', 'productManagers' => 'product_manager_name', 'telecallers' => 'telecaller_name'] as $list => $field) {
+            foreach ($employee->productManagers as $row) {
+                $lists[$list] = $with($lists[$list], $row->$field);
+            }
+        }
+
+        return view('fos-mapping.edit', [
+            'employee' => $employee,
+            'office' => $office,
+            'productMap' => $employee->productManagers->mapWithKeys(fn ($r) => [strtoupper(trim($r->product)) => $r->only(FosProductManager::FIELDS)])->all(),
+        ] + $lists);
     }
 
     public function update(Request $request, Employee $employee)
@@ -135,10 +370,26 @@ class FosMappingController extends Controller
             'telecaller_name' => ['nullable', 'string', 'max:150'],
             'product' => ['nullable', 'array'],
             'product.*' => ['string', 'in:' . implode(',', EmployeeOfficeDetail::PRODUCTS)],
+            'product_map' => ['nullable', 'array'],
+            'product_map.*' => ['nullable', 'array'],
+            'product_map.*.finance_name' => ['nullable', 'in:' . implode(',', EmployeeOfficeDetail::FINANCES)],
+            'product_map.*.manager_name' => ['nullable', 'string', 'max:150'],
+            'product_map.*.team_leader_name' => ['nullable', 'string', 'max:150'],
+            'product_map.*.product_manager_name' => ['nullable', 'string', 'max:150'],
+            'product_map.*.telecaller_name' => ['nullable', 'string', 'max:150'],
         ]);
 
         $employee->update(['product' => $data['product'] ?? null]);
-        unset($data['product']);
+        // Mapping per product: only for the products ticked; a blank box falls back to the FOS default above
+        $perProduct = [];
+        foreach ($data['product'] ?? [] as $product) {
+            $fields = array_filter(array_map('trim', array_intersect_key($data['product_map'][$product] ?? [], array_flip(FosProductManager::FIELDS))), 'strlen');
+            if ($fields) {
+                $perProduct[$product] = $fields;
+            }
+        }
+        $this->savePerProduct($employee, $perProduct);
+        unset($data['product'], $data['product_map']);
         $employee->officeDetails()->update(array_map(fn ($v) => $v === '' ? null : $v, $data));
 
         return redirect()->route('fos-mapping.index')->with('success', 'FOS mapping updated for ' . $employee->name_as_per_aadhaar . '.');
@@ -203,7 +454,7 @@ class FosMappingController extends Controller
             return preg_match('/^0+\d/', $v) ? ltrim($v, '0') : $v;
         };
 
-        $everyone = Employee::with('officeDetails')->get();
+        $everyone = Employee::with(['officeDetails', 'productManagers'])->get();
         $byCode = $everyone->keyBy(fn ($e) => $code($e->employee_id));
         $byName = $everyone->keyBy(fn ($e) => $key($e->name_as_per_aadhaar));
         // The ID cell may carry the name too ("1220  INHOUSE SATARA")
@@ -225,7 +476,8 @@ class FosMappingController extends Controller
             return $e ? [$e->name_as_per_aadhaar, null] : [null, 'not in Employee Master'];
         };
 
-        // A FOS can have several rows (one per product): collect them, then save each FOS once
+        // A FOS has one row per product, each with its own Team Leader, Product Manager, Manager, Telecaller and Finance:
+        // collect the rows, then save each FOS once
         $found = [];
         $problems = [];
         foreach ($rows as $i => $row) {
@@ -251,8 +503,10 @@ class FosMappingController extends Controller
                 }
                 if ($field === 'finance_name') {
                     [$name, $why] = [$match($value, EmployeeOfficeDetail::FINANCES), 'not found'];
-                } elseif ($key($value) === $key($employee->officeDetails->$field)) {
-                    [$name, $why] = [$employee->officeDetails->$field, null];
+                } elseif ($saved = collect([$employee->officeDetails->$field])->merge($employee->productManagers->pluck($field))
+                    ->first(fn ($v) => filled($v) && $key($v) === $key($value))) {
+                    // already saved for this FOS (the default or a product): accepted as it is
+                    [$name, $why] = [$saved, null];
                 } else {
                     [$name, $why] = $person($value);
                 }
@@ -270,10 +524,19 @@ class FosMappingController extends Controller
                 continue;
             }
 
-            $found[$employee->id] ??= ['employee' => $employee, 'values' => [], 'products' => []];
+            $found[$employee->id] ??= ['employee' => $employee, 'defaults' => [], 'first' => [], 'products' => [], 'per' => []];
             array_push($found[$employee->id]['products'], ...$products);
             foreach ($values as $field => $name) {
-                $found[$employee->id]['values'][$field][$name][] = $number;
+                // the first row's value becomes the FOS default when the FOS has none yet
+                $found[$employee->id]['first'][$field] ??= $name;
+                if (! $products) {
+                    // a row without a product sets the FOS default
+                    $found[$employee->id]['defaults'][$field][$name][] = $number;
+                }
+                // a row with a product sets that product's own mapping
+                foreach ($products as $product) {
+                    $found[$employee->id]['per'][$product][$field][$name][] = $number;
+                }
             }
         }
 
@@ -281,27 +544,63 @@ class FosMappingController extends Controller
         $unchanged = 0;
         $warnings = [];
         $labels = array_column($columns, 1, 0);
-        foreach ($found as ['employee' => $employee, 'values' => $values, 'products' => $products]) {
+        $fields = FosProductManager::FIELDS;
+        // [product => [field => name]] with every field present, for comparing what is saved with what the file says
+        $norm = function (array $map) use ($fields) {
+            $out = [];
+            foreach ($map as $product => $values) {
+                $out[strtoupper(trim($product))] = array_map(fn ($f) => ($values[$f] ?? null) ?: null, array_combine($fields, $fields));
+            }
+            ksort($out);
+
+            return $out;
+        };
+        foreach ($found as ['employee' => $employee, 'defaults' => $defaults, 'first' => $first, 'products' => $products, 'per' => $per]) {
             $office = [];
-            foreach ($values as $field => $names) {
-                // one FOS holds one value per field: the first row wins, and the difference is reported
+            foreach ($defaults as $field => $names) {
+                // one FOS holds one default per field: the first row wins, and the difference is reported
                 $office[$field] = (string) array_key_first($names);
                 if (count($names) > 1) {
                     $warnings[] = "{$employee->employee_id} {$employee->name_as_per_aadhaar}: different {$labels[$field]} on different rows ("
                         . implode(', ', array_keys($names)) . "). Saved \"{$office[$field]}\".";
                 }
             }
+            foreach ($first as $field => $name) {
+                if (! isset($office[$field]) && blank($employee->officeDetails->$field)) {
+                    $office[$field] = $name;
+                }
+            }
 
             if ($products) {
                 $employee->product = array_values(array_unique($products));
             }
+
+            $current = $employee->productManagers->mapWithKeys(fn ($r) => [$r->product => $r->only($fields)])->all();
+            $new = $current;
+            foreach ($per as $product => $perField) {
+                foreach ($perField as $field => $names) {
+                    // a blank cell keeps the value the product has now; two different values for one product: first row wins
+                    $new[$product][$field] = (string) array_key_first($names);
+                    if (count($names) > 1) {
+                        $warnings[] = "{$employee->employee_id} {$employee->name_as_per_aadhaar}: different {$labels[$field]} for {$product} on different rows ("
+                            . implode(', ', array_keys($names)) . "). Saved \"{$new[$product][$field]}\".";
+                    }
+                }
+            }
+            // a product the FOS no longer has keeps no mapping
+            $new = array_filter($new, fn ($values, $product) => in_array($product, $employee->product_list, true), ARRAY_FILTER_USE_BOTH);
+            $perChanged = $norm($new) !== $norm($current);
+
             $employee->officeDetails->fill($office);
-            if (! $employee->isDirty() && ! $employee->officeDetails->isDirty()) {
+            if (! $perChanged && ! $employee->isDirty() && ! $employee->officeDetails->isDirty()) {
                 $unchanged++;
                 continue;
             }
             $employee->save();
             $employee->officeDetails->save();
+            if ($perChanged) {
+                $this->savePerProduct($employee, $new);
+            }
             $updated++;
         }
 
@@ -309,6 +608,17 @@ class FosMappingController extends Controller
             ->with('success', "Mapping upload finished: $updated updated, $unchanged unchanged, " . count($problems) . ' skipped.')
             ->with('upload_problems', $problems)
             ->with('upload_warnings', $warnings);
+    }
+
+    /** Make the per-product mapping rows of a FOS exactly [product => [field => name]] (rows with nothing in them are dropped). */
+    private function savePerProduct(Employee $employee, array $perProduct): void
+    {
+        $perProduct = array_filter(array_map(fn ($v) => array_filter(array_intersect_key($v, array_flip(FosProductManager::FIELDS)), 'filled'), $perProduct));
+        $employee->productManagers()->whereNotIn('product', array_keys($perProduct) ?: ['__none__'])->delete();
+        foreach ($perProduct as $product => $fields) {
+            // fields left out of the array are cleared, so the row mirrors what was given
+            $employee->productManagers()->updateOrCreate(['product' => $product], array_merge(array_fill_keys(FosProductManager::FIELDS, null), $fields));
+        }
     }
 
     private function ensureFos(Employee $employee): void
