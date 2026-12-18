@@ -10,6 +10,9 @@ use App\Http\Controllers\FollowUpController;
 use App\Http\Controllers\CollectionReceiptController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 
+// Public Help Center (reachable before login)
+Route::get('/help', [\App\Http\Controllers\HelpCenterController::class, 'index'])
+    ->name('help');
 // Guest Routes - Login
 Route::middleware('guest')->group(function () {
 
