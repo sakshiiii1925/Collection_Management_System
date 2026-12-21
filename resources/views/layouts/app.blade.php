@@ -20,7 +20,7 @@
 
         <aside class="sidebar" id="sidebar">
             <div class="brand">
-                <div class="brand-icon"><i class="bi bi-bank"></i></div>
+                <div class="brand-icon"><img src="{{ asset('images/logo_cams.png') }}" alt="CAMS Logo"></div>
                 <div>
                     <h5>CAMS</h5>
                     <small>Management System</small>
@@ -288,7 +288,7 @@
                     <strong>{{ auth()->user()->name }}</strong>
                     <small>{{ auth()->user()->getRoleNames()->first() ?? 'User' }}</small>
                 </div>
-                <i class="bi bi-three-dots ms-auto"></i>
+               
             </div>
         </aside>
 
@@ -307,14 +307,7 @@
 
 
                 <div class="topbar-actions">
-                    <button class="icon-button">
-                        <i class="bi bi-search"></i>
-                    </button>
-
-                    <button class="icon-button notification-button">
-                        <i class="bi bi-bell"></i>
-                        <span></span>
-                    </button>
+                   
 
                     <div class="topbar-profile">
                         <div class="profile-avatar">
