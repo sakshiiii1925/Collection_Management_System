@@ -36,6 +36,7 @@ class FosPerProductMappingTest extends TestCase
     {
         $perm = Permission::firstOrCreate(['name' => 'employees.edit', 'guard_name' => 'web']);
         $user = User::factory()->create();
+        $user->assignRole(\Spatie\Permission\Models\Role::firstOrCreate(['name' => 'Manager', 'guard_name' => 'web'])); // FOS Mapping is for Super Admin and Manager
         $user->givePermissionTo($perm, Permission::firstOrCreate(['name' => 'fos.view', 'guard_name' => 'web']));
         $this->people();
 
@@ -75,6 +76,7 @@ class FosPerProductMappingTest extends TestCase
     {
         $perm = Permission::firstOrCreate(['name' => 'employees.edit', 'guard_name' => 'web']);
         $user = User::factory()->create();
+        $user->assignRole(\Spatie\Permission\Models\Role::firstOrCreate(['name' => 'Manager', 'guard_name' => 'web'])); // FOS Mapping is for Super Admin and Manager
         $user->givePermissionTo($perm);
         $this->people();
         $this->actingAs($user)->post(route('fos-mapping.upload'), ['file' => new UploadedFile(base_path('tests/fixtures/fos_mapping_product_wise.csv'), 'map.csv', 'text/csv', null, true)]);

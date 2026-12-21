@@ -91,9 +91,9 @@
                 </a>
                 @endif
 
-                {{-- FOS Mapping opens the Create Mapping page directly (the list is reached from the button on that page) --}}
-                @if(auth()->user()->can('fos.view'))
-                <a href="{{ auth()->user()->can('employees.edit') ? route('fos-mapping.create') : route('fos-mapping.index') }}" class="menu-item {{ request()->routeIs('fos-mapping.*') ? 'active' : '' }}">
+                {{-- FOS Mapping opens the list of mapped FOS (Create Mapping is a button on that page) --}}
+                @if(auth()->user()->can('fos.view') && auth()->user()->hasAnyRole(['Super Admin', 'Manager']))
+                <a href="{{ route('fos-mapping.index') }}" class="menu-item {{ request()->routeIs('fos-mapping.*') ? 'active' : '' }}">
                     <i class="bi bi-diagram-3"></i>
                     <span>FOS Mapping</span>
                 </a>

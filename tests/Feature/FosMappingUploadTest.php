@@ -39,7 +39,7 @@ class FosMappingUploadTest extends TestCase
             . "F2,Fos Two,Nobody,,\n"
             . "F9,Ghost,,,\n";
 
-        $this->get('/fos-mapping')->assertOk()->assertSee('Upload Mapping');
+        $this->get('/fos-mapping')->assertOk()->assertDontSee('Upload Mapping');
         $this->post('/fos-mapping/upload', ['file' => UploadedFile::fake()->createWithContent('map.csv', $csv)])
             ->assertRedirect('/fos-mapping')
             ->assertSessionHas('success', 'Mapping upload finished: 1 updated, 0 unchanged, 2 skipped.');

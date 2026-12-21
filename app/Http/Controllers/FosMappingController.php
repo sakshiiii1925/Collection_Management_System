@@ -85,39 +85,20 @@ class FosMappingController extends Controller
                 ]);
         }
 
+        // On screen only mapped FOS are listed (for a product, or as their default) unless "All FOS" is chosen;
+        // the downloads above keep every FOS, so the rest can be filled in and uploaded
+        if ($request->input('show') !== 'all') {
+            $fos->where(function ($w) {
+                $w->whereHas('productManagers');
+                foreach (['manager_name', 'team_leader_name', 'product_manager_name', 'telecaller_name'] as $field) {
+                    $w->orWhereHas('officeDetails', fn ($o) => $o->whereNotNull($field)->where($field, '!=', ''));
+                }
+            });
+        }
+
         $fos = $fos->paginate(20)->withQueryString();
 
-        $distinct = fn (string $col) => EmployeeOfficeDetail::where('employee_type', 'FOS')
-            ->whereNotNull($col)->where($col, '!=', '')->pluck($col)
-            ->merge(FosProductManager::query()->whereNotNull($col)->where($col, '!=', '')->pluck($col))->unique()->sort()->values();
-
-        $total = Employee::whereHas('officeDetails', fn ($q) => $q->where('employee_type', 'FOS'))->count();
-        // incomplete = some product (or the FOS itself when it has none) lacks a Manager, Telecaller or Product Manager
-        $unmapped = Employee::with(['officeDetails', 'productManagers'])->whereHas('officeDetails', fn ($q) => $q->where('employee_type', 'FOS'))->get()
-            ->filter(function ($e) {
-                foreach ($e->product_list ?: [null] as $product) {
-                    foreach (['manager_name', 'telecaller_name', 'product_manager_name'] as $field) {
-                        if (! $e->mappingFor($product, $field)) {
-                            return true;
-                        }
-                    }
-                }
-
-                return false;
-            })->count();
-
-        return view('fos-mapping.index', [
-            'fos' => $fos,
-            'total' => $total,
-            'unmapped' => $unmapped,
-            'branches' => EmployeeOfficeDetail::BRANCHES,
-            'finances' => EmployeeOfficeDetail::FINANCES,
-            'products' => EmployeeOfficeDetail::PRODUCTS,
-            'managers' => $distinct('manager_name'),
-            'teamLeaders' => $distinct('team_leader_name'),
-            'telecallers' => $distinct('telecaller_name'),
-            'productManagers' => $distinct('product_manager_name'),
-        ]);
+        return view('fos-mapping.index', ['fos' => $fos]);
     }
 
     /** Names for the bulk screen dropdowns. */

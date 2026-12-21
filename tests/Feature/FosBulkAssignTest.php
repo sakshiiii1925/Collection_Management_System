@@ -17,6 +17,7 @@ class FosBulkAssignTest extends TestCase
     {
         $perm = Permission::firstOrCreate(['name' => 'employees.edit', 'guard_name' => 'web']);
         $user = User::factory()->create();
+        $user->assignRole(\Spatie\Permission\Models\Role::firstOrCreate(['name' => 'Manager', 'guard_name' => 'web'])); // FOS Mapping is for Super Admin and Manager
         $user->givePermissionTo($perm);
 
         $mk = function (string $id, string $name, string $type, ?string $product = null) {

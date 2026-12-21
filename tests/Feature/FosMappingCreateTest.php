@@ -15,6 +15,7 @@ class FosMappingCreateTest extends TestCase
     public function test_a_fos_can_be_mapped_many_times_once_per_product(): void
     {
         $user = User::factory()->create();
+        $user->assignRole(\Spatie\Permission\Models\Role::firstOrCreate(['name' => 'Manager', 'guard_name' => 'web'])); // FOS Mapping is for Super Admin and Manager
         $user->givePermissionTo(
             Permission::firstOrCreate(['name' => 'employees.edit', 'guard_name' => 'web']),
             Permission::firstOrCreate(['name' => 'fos.view', 'guard_name' => 'web']),
@@ -35,7 +36,7 @@ class FosMappingCreateTest extends TestCase
 
         // the page and its sidebar entry
         $this->actingAs($user)->get(route('fos-mapping.create'))->assertOk()->assertSee('Create FOS Mapping')->assertSee('FOS ONE');
-        $this->actingAs($user)->get(route('employees.index'))->assertSee(route('fos-mapping.create'), false)->assertDontSee('Bulk Assign by Product')->assertDontSee('Mapping List');
+        $this->actingAs($user)->get(route('employees.index'))->assertSee(route('fos-mapping.index'), false)->assertDontSee('Bulk Assign by Product')->assertDontSee('Mapping List');
 
         $row = fn (string $product, string $pm) => [
             'employee_id' => $fos->id, 'product' => $product, 'team_leader_name' => 'TL ONE', 'manager_name' => 'MGR ONE',

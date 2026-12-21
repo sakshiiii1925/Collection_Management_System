@@ -15,11 +15,11 @@
                 @can('employees.view')
                     @include('partials.download-button', ['url' => route('employees.index')])
                 @endcan
-                @can('fos.view')
+                @if(auth()->user()->can('fos.view') && auth()->user()->hasAnyRole(['Super Admin', 'Manager']))
                 <a href="{{ route('fos-mapping.index') }}" class="btn btn-outline-primary">
                     <i class="bi bi-diagram-3 me-1"></i> FOS Mapping
                 </a>
-                @endcan
+                @endif
 
                 @can('employees.import')
                 <a href="{{ route('employees.import') }}" class="btn btn-outline-primary">

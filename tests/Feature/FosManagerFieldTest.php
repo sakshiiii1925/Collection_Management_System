@@ -31,7 +31,7 @@ class FosManagerFieldTest extends TestCase
 
         // Sub-page under Employee Master
         $this->get('/employees')->assertOk()->assertSee('FOS Mapping');
-        $this->get('/fos-mapping')->assertOk()->assertSee('Fos One');
+        $this->get('/fos-mapping?show=all')->assertOk()->assertSee('Fos One'); // not mapped yet
         $this->get("/fos-mapping/{$f->id}/edit")->assertOk()->assertSee('Meena Manager');
         $this->get("/fos-mapping/{$nonFos->id}/edit")->assertNotFound();
 

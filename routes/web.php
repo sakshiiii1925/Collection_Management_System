@@ -227,16 +227,18 @@ Route::middleware('auth')->group(function () {
     Route::post('/collections/{receipt}/reject', [CollectionReceiptController::class, 'reject'])->name('collections.reject');
     Route::delete('/collections/{receipt}', [CollectionReceiptController::class, 'destroy'])->name('collections.destroy');
 
-    // FOS assignment list (manager / TCO / product manager / product)
-    Route::get('/fos-mapping', [\App\Http\Controllers\FosMappingController::class, 'index'])->name('fos-mapping.index');
-    Route::get('/fos-mapping/create', [\App\Http\Controllers\FosMappingController::class, 'create'])->name('fos-mapping.create');
-    Route::post('/fos-mapping', [\App\Http\Controllers\FosMappingController::class, 'store'])->name('fos-mapping.store');
-    Route::delete('/fos-mapping/{employee}/product/{product}', [\App\Http\Controllers\FosMappingController::class, 'destroyProduct'])->name('fos-mapping.product.destroy');
-    Route::get('/fos-mapping/bulk', [\App\Http\Controllers\FosMappingController::class, 'bulk'])->name('fos-mapping.bulk');
-    Route::post('/fos-mapping/bulk', [\App\Http\Controllers\FosMappingController::class, 'bulkSave'])->name('fos-mapping.bulk.save');
-    Route::post('/fos-mapping/upload', [\App\Http\Controllers\FosMappingController::class, 'upload'])->name('fos-mapping.upload');
-    Route::get('/fos-mapping/{employee}/edit', [\App\Http\Controllers\FosMappingController::class, 'edit'])->name('fos-mapping.edit');
-    Route::put('/fos-mapping/{employee}', [\App\Http\Controllers\FosMappingController::class, 'update'])->name('fos-mapping.update');
+    // FOS Mapping: Super Admin and Manager only
+    Route::middleware('role_or_super_admin:Manager')->group(function () {
+        Route::get('/fos-mapping', [\App\Http\Controllers\FosMappingController::class, 'index'])->name('fos-mapping.index');
+        Route::get('/fos-mapping/create', [\App\Http\Controllers\FosMappingController::class, 'create'])->name('fos-mapping.create');
+        Route::post('/fos-mapping', [\App\Http\Controllers\FosMappingController::class, 'store'])->name('fos-mapping.store');
+        Route::delete('/fos-mapping/{employee}/product/{product}', [\App\Http\Controllers\FosMappingController::class, 'destroyProduct'])->name('fos-mapping.product.destroy');
+        Route::get('/fos-mapping/bulk', [\App\Http\Controllers\FosMappingController::class, 'bulk'])->name('fos-mapping.bulk');
+        Route::post('/fos-mapping/bulk', [\App\Http\Controllers\FosMappingController::class, 'bulkSave'])->name('fos-mapping.bulk.save');
+        Route::post('/fos-mapping/upload', [\App\Http\Controllers\FosMappingController::class, 'upload'])->name('fos-mapping.upload');
+        Route::get('/fos-mapping/{employee}/edit', [\App\Http\Controllers\FosMappingController::class, 'edit'])->name('fos-mapping.edit');
+        Route::put('/fos-mapping/{employee}', [\App\Http\Controllers\FosMappingController::class, 'update'])->name('fos-mapping.update');
+    });
 
     // Employee Login Creation
     Route::post(

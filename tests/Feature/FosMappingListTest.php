@@ -26,6 +26,10 @@ class FosMappingListTest extends TestCase
         $mk('F1', 'Fos One', 'FOS', ['manager_name' => 'Meena M', 'telecaller_name' => 'Sita T', 'product_manager_name' => 'Pratap PM', 'team_leader_name' => 'Tara TL', 'finance_name' => 'HDFC', 'branch_name' => 'PUNE'], 'HDFC');
         $mk('F2', 'Fos Two', 'FOS', ['manager_name' => 'Other M', 'branch_name' => 'SATARA']);
         $mk('T1', 'Sita T', 'TCO');
+        $mk('F3', 'Fos Unmapped', 'FOS');
+
+        $this->get('/fos-mapping')->assertOk()->assertDontSee('Fos Unmapped');
+        $this->get('/fos-mapping?show=all')->assertOk()->assertSee('Fos Unmapped');
 
         $this->get('/fos-mapping')->assertOk()->assertSee('Fos One')->assertSee('Fos Two')->assertSee('Meena M')->assertSee('Sita T')->assertSee('Pratap PM');
         $this->get('/fos-mapping?manager_name=Meena M')->assertOk()->assertSee('Fos One')->assertDontSee('Fos Two');
