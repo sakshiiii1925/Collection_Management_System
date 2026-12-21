@@ -142,3 +142,94 @@ h4.fw-bold::after { content: ''; display: block; width: 44px; height: 3px; backg
 .page-item.active .page-link { background: var(--em-700); border-color: var(--em-700); color: #fff; }
 .modal-content { border: none; border-radius: 14px; box-shadow: 0 20px 50px rgba(8, 42, 34, .28); }
 ::selection { background: #EBDDB0; }
+/* ---------- Topbar animation ---------- */
+.topbar {
+    animation: topbarSlideDown 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+    position: sticky;
+}
+
+@keyframes topbarSlideDown {
+    from { opacity: 0; transform: translateY(-100%); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+
+/* Gold accent line that fades in under the topbar */
+.topbar::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    bottom: -1px;
+    height: 2px;
+    width: 100%;
+    background: linear-gradient(90deg, transparent, #B8923A 30%, #D4B05A 50%, #B8923A 70%, transparent);
+    opacity: 0;
+    animation: topbarLine 0.9s ease 0.4s forwards;
+}
+
+@keyframes topbarLine {
+    from { opacity: 0; transform: scaleX(0.2); }
+    to   { opacity: 0.85; transform: scaleX(1); }
+}
+
+/* Left side (menu button + page title) and right side (profile + logout) appear one after another */
+.topbar > div:first-child { animation: topbarFadeIn 0.6s ease 0.2s both; }
+.topbar-actions           { animation: topbarFadeIn 0.6s ease 0.35s both; }
+
+@keyframes topbarFadeIn {
+    from { opacity: 0; transform: translateY(-8px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+
+/* Hover effects */
+.topbar h6 { transition: transform 0.25s ease, color 0.25s ease; }
+.topbar h6:hover { transform: translateX(4px); color: var(--gold-dark); }
+
+.sidebar-toggle { transition: transform 0.25s ease, color 0.25s ease; }
+.sidebar-toggle:hover { transform: rotate(90deg); }
+
+.topbar-profile .profile-avatar {
+    transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+.topbar-profile:hover .profile-avatar {
+    transform: translateY(-2px) scale(1.06);
+    box-shadow: 0 0 0 3px rgba(184, 146, 58, 0.35);
+}
+
+.topbar-actions .btn-outline-danger {
+    transition: transform 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+}
+.topbar-actions .btn-outline-danger:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 10px rgba(220, 53, 69, 0.25);
+}
+
+/* Respect users who turn off animations in their system settings */
+@media (prefers-reduced-motion: reduce) {
+    .topbar,
+    .topbar::after,
+    .topbar > div:first-child,
+    .topbar-actions { animation: none; opacity: 1; }
+    .topbar::after { opacity: 0.85; }
+}
+/* ---------- Hover background change ---------- */
+
+/* Topbar: stays white, turns cream on hover */
+.topbar {
+    background: #FFFFFF;
+    transition: background 0.35s ease, border-color 0.35s ease, box-shadow 0.35s ease;
+}
+.topbar:hover {
+    background: linear-gradient(180deg, #FFFDF8 0%, #F8F3E6 100%);
+    border-bottom-color: #E3D8B8;
+}
+
+/* Cards: stay white, turn warm on hover */
+.content-card,
+.card {
+    transition: background 0.3s ease, box-shadow 0.3s ease;
+}
+.content-card:hover,
+.card:hover {
+    background: #FFFEFB;
+    box-shadow: var(--shadow-md) !important;
+}
