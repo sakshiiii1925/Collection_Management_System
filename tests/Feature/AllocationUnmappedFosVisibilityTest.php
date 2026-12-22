@@ -46,7 +46,8 @@ class AllocationUnmappedFosVisibilityTest extends TestCase
         $this->actingAs($manager);
         $cols = AllocationImportController::COLUMNS;
         $row = array_merge(array_fill_keys($cols, ''), ['Loan No' => '555001', 'Customer Name' => 'Visible Customer', 'Pos' => '1000', 'Bkt' => '1',
-            'Finance' => 'HDFC', 'Product' => 'PL', 'Fos Emp Id' => '1220', 'Pm Emp Id' => '2001', 'Tl Emp Id' => '3001']);
+            'Finance' => 'HDFC', 'Product' => 'PL', 'Fos Emp Id' => '1220', 'Pm Emp Id' => '2001', 'Tl Emp Id' => '3001',
+            'Branch' => 'SATARA', 'Allocation' => 'ALLOCATED', 'Case Status' => 'FLOW']);
         $file = UploadedFile::fake()->createWithContent('a.csv', implode("\t", $cols) . "\n" . implode("\t", $row));
 
         $this->post('/allocations/import/source', ['import_from' => 'file', 'file' => $file])->assertSessionHasNoErrors();

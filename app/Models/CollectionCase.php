@@ -12,13 +12,19 @@ class CollectionCase extends Model
 {
     use SoftDeletes;
 
-    /** Case status = outcome of the collection. New cases start as Unpaid. */
+    /** Case status = outcome of the collection, always in capitals. New cases start as FLOW (stored as "unpaid"). */
     public const STATUSES = [
-        'stable' => 'Stable',
-        'rollback' => 'Rollback',
-        'normal' => 'Normal',
-        'unpaid' => 'Unpaid',
+        'stable' => 'STABLE',
+        'rollback' => 'ROLLBACK',
+        'normal' => 'NORMAL',
+        'unpaid' => 'FLOW',
     ];
+
+    /** The only Case Status values an allocation file may carry (written exactly like this). */
+    public const FILE_CASE_STATUSES = ['ROLLBACK', 'STABLE', 'FLOW', 'NORMAL'];
+
+    /** The only Allocation value an allocation file may carry. */
+    public const FILE_ALLOCATION = 'ALLOCATED';
 
     /** Statuses that still need work (Normal = account brought to normal, nothing left to collect). */
     public const ACTIVE_STATUSES = ['stable', 'rollback', 'unpaid'];

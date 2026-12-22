@@ -60,8 +60,8 @@ class AllocationImportController extends Controller implements HasMiddleware
         'tele_caller' => ['Tele Caller (code + name)', false],
         'al_date' => ['Al Date (allocation date)', false],
         'lot_no' => ['Lot No', false],
-        'allocation' => ['Allocation', false],
-        'case_status' => ['Case Status', false],
+        'allocation' => ['Allocation', true],
+        'case_status' => ['Case Status', true],
         'bank_status' => ['Bank Status', false],
         'mad_amt' => ['Mad Amt', false],
         'customer_resident_address' => ['Customer Resident Address', false],
@@ -274,7 +274,7 @@ class AllocationImportController extends Controller implements HasMiddleware
     {
         return response()->streamDownload(function () {
             $out = fopen('php://output', 'w');
-            fputcsv($out, self::COLUMNS);
+            fputcsv($out, AllocationToolsController::IR_COLUMNS);
             fclose($out);
         }, 'allocation_upload_template.csv', ['Content-Type' => 'text/csv']);
     }
@@ -414,6 +414,9 @@ class AllocationImportController extends Controller implements HasMiddleware
 
         // Change report: one entry per changed value of an already loaded loan (old value -> value in the file)
         $changeLog = [];
+        // the names an allocation file may use for Branch and Agency Name (as saved in Agency & Branch, in capitals)
+        $branchNamesList = Branch::pluck('name')->map(fn ($n) => strtoupper(trim($n)))->unique()->sort()->values()->all();
+        $agencyNamesList = $agencies->pluck('name')->map(fn ($n) => strtoupper(trim($n)))->unique()->sort()->values()->all();
         $branchNames = Branch::pluck('name', 'id')->all();
         $agencyNames = $agencies->pluck('name', 'id')->all();
         $employeeNames = null;
@@ -442,6 +445,31 @@ class AllocationImportController extends Controller implements HasMiddleware
         foreach ($rows as $r) {
             $line++;
             $loanNo = $this->loanNo($r['loan_no'] ?? '');
+            // Case Status and Allocation must be written exactly in the fixed capital-letter format, else the row is not uploaded
+            $fileStatus = trim((string) ($r['case_status'] ?? ''));
+            $fileAllocation = trim((string) ($r['allocation'] ?? ''));
+            $formatErrors = [];
+            if (! in_array($fileStatus, CollectionCase::FILE_CASE_STATUSES, true)) {
+                $formatErrors[] = 'Case Status "' . $fileStatus . '" must be one of ' . implode(', ', CollectionCase::FILE_CASE_STATUSES) . ' (capital letters)';
+            }
+            if ($fileAllocation !== CollectionCase::FILE_ALLOCATION) {
+                $formatErrors[] = 'Allocation "' . $fileAllocation . '" must be ' . CollectionCase::FILE_ALLOCATION . ' (capital letters)';
+            }
+            // Branch and Agency Name: capital letters, spelled exactly as in Agency & Branch
+            $fileBranch = trim((string) ($r['branch'] ?? ''));
+            if ($fileBranch === '' || $fileBranch !== strtoupper($fileBranch) || ! isset($branchByKey[$fileBranch])) {
+                $formatErrors[] = 'Branch "' . $fileBranch . '" must be one of ' . implode(', ', $branchNamesList) . ' (capital letters, same spelling as Agency & Branch)';
+            }
+            $fileAgency = trim((string) ($r['agency_name'] ?? ''));
+            if ($fileAgency !== '' && ($fileAgency !== strtoupper($fileAgency) || ! in_array($fileAgency, $agencyNamesList, true))) {
+                $formatErrors[] = 'Agency Name "' . $fileAgency . '" must be one of ' . implode(', ', $agencyNamesList) . ' (capital letters, same spelling as Agency & Branch)';
+            }
+            if ($formatErrors && $loanNo !== null) {
+                $problems[] = ['level' => 'error', 'row' => $line, 'msg' => 'Loan ' . $loanNo . ': ' . implode('; ', $formatErrors) . '. Row skipped.'];
+                $stats['skipped']++;
+
+                continue;
+            }
             if ($loanNo === null) {
                 $problems[] = ['level' => 'error', 'row' => $line, 'msg' => 'Loan No "' . ($r['loan_no'] ?? '') . '" is blank or was converted to scientific notation by Excel (format the column as Text). Row skipped.'];
                 $stats['skipped']++;

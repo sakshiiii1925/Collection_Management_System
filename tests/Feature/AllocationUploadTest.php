@@ -86,6 +86,91 @@ class AllocationUploadTest extends TestCase
         $this->get('/allocations/import/changes/not-a-real-token')->assertNotFound();
     }
 
+    public function test_only_capital_case_status_and_allocated_rows_are_uploaded(): void
+    {
+        $this->setUpData();
+        $rows = [
+            ['Loan No' => '1010210000000001', 'Case Status' => 'ROLLBACK'],
+            ['Loan No' => '1010210000000002', 'Case Status' => 'STABLE'],
+            ['Loan No' => '1010210000000003', 'Case Status' => 'FLOW'],
+            ['Loan No' => '1010210000000004', 'Case Status' => 'NORMAL'],
+            ['Loan No' => '1010210000000005', 'Case Status' => 'Rollback'],   // not capital
+            ['Loan No' => '1010210000000006', 'Case Status' => 'ACTIVE'],     // not one of the four
+            ['Loan No' => '1010210000000007', 'Case Status' => ''],           // missing
+            ['Loan No' => '1010210000000008', 'Allocation' => 'Allocated'],   // not capital
+            ['Loan No' => '1010210000000009', 'Allocation' => ''],            // missing
+        ];
+        $csv = implode("\t", AllocationImportController::COLUMNS) . "\n" . implode("\n", array_map(fn ($r) => $this->row($r), $rows)) . "\n";
+        $this->post('/allocations/import/source', ['import_from' => 'file', 'file' => UploadedFile::fake()->createWithContent('a.csv', $csv)]);
+        $this->post('/allocations/import');
+
+        $this->assertSame(['1010210000000001', '1010210000000002', '1010210000000003', '1010210000000004'], CollectionCase::orderBy('case_no')->pluck('case_no')->all());
+        $this->assertSame(['ROLLBACK', 'STABLE', 'FLOW', 'NORMAL'], CollectionCase::orderBy('case_no')->pluck('source_case_status')->all());
+        $result = session('alloc_import_result');
+        $this->assertSame(5, $result['stats']['skipped']);
+        $this->assertStringContainsString('must be one of ROLLBACK, STABLE, FLOW, NORMAL', $result['problems'][0]['msg']);
+        $this->assertStringContainsString('must be ALLOCATED', collect($result['problems'])->pluck('msg')->implode(' '));
+    }
+
+    public function test_upload_in_the_ir_report_layout_and_a_changed_case_status_updates(): void
+    {
+        $this->setUpData();
+        $head = implode("\t", \App\Http\Controllers\AllocationToolsController::IR_COLUMNS);
+        $this->get('/allocations/import/template')->assertOk();
+
+        $line = fn (string $status) => implode("\t", ['1010210000888888', 'AKSHAY RAMGUDE', '3358', '6716', '0', '0', '21191', '21191', 'HDFC', 'CC', 'BKT-1', 'SATARA', 'ALLOCATED',
+            $status, '1220  FOS 1220', 'OM CONSULTANT', 'OM1', '', '', '', '', '1242  TCO 1242', 'Plot 5', '08-06-2024', '', '1', '31', '31', '24', '', '3358', '0', '0', 'RES']);
+        $load = function (string $status) use ($head, $line) {
+            $this->post('/allocations/import/source', ['import_from' => 'file', 'file' => UploadedFile::fake()->createWithContent('ir.csv', $head . "\n" . $line($status) . "\n")]);
+            $this->post('/allocations/import/mapping', ['mapping' => session('alloc_import.mapping')]);
+
+            return $this->get('/allocations/import/validate')->assertOk()->viewData('result');
+        };
+
+        $r = $load('ROLLBACK');
+        $this->assertSame([1, 0, 0], [$r['stats']['created'], $r['stats']['updated'], $r['stats']['skipped']], json_encode($r['problems']));
+        $this->post('/allocations/import');
+        $case = CollectionCase::where('case_no', '1010210000888888')->first();
+        $this->assertSame('ROLLBACK', $case->source_case_status);
+        $this->assertSame(2, CaseAllocation::where('case_id', $case->id)->whereNull('released_at')->count());
+
+        // the same loan with a new Case Status: updated, and the IR report follows
+        $r = $load('STABLE');
+        $this->assertSame([0, 1], [$r['stats']['created'], $r['stats']['updated']]);
+        $this->assertStringContainsString('Case Status', $r['preview'][0]['changes']);
+        $this->post('/allocations/import');
+        $this->assertSame('STABLE', $case->fresh()->source_case_status);
+        $this->get('/allocations/report?year=' . now()->year . '&month=' . now()->month)->assertOk()->assertSee('STABLE')->assertDontSee('ROLLBACK');
+
+        // "Allocated" or a blank Allocation is still not uploaded
+        $bad = str_replace('ALLOCATED', 'Allocated', $line('STABLE'));
+        $this->post('/allocations/import/source', ['import_from' => 'file', 'file' => UploadedFile::fake()->createWithContent('ir.csv', $head . "\n" . $bad . "\n")]);
+        $this->post('/allocations/import/mapping', ['mapping' => session('alloc_import.mapping')]);
+        $this->assertSame(1, $this->get('/allocations/import/validate')->viewData('result')['stats']['skipped']);
+    }
+
+    public function test_branch_and_agency_name_must_be_capitals_spelled_as_in_the_master(): void
+    {
+        $this->setUpData(); // agency "OM CONSULTANT" with branch "Satara" (saved in capitals)
+        $this->assertSame('SATARA', Branch::where('code', 'SAT')->value('name'));
+        $rows = [
+            ['Loan No' => '1010210000000011', 'Branch' => 'SATARA', 'Agency Name' => 'OM CONSULTANT'],
+            ['Loan No' => '1010210000000012', 'Branch' => 'SATARA'],                                        // agency left blank
+            ['Loan No' => '1010210000000013', 'Branch' => 'Satara'],                                        // not capitals
+            ['Loan No' => '1010210000000014', 'Branch' => 'SATRA'],                                         // wrong spelling
+            ['Loan No' => '1010210000000015', 'Branch' => ''],                                              // missing
+            ['Loan No' => '1010210000000016', 'Branch' => 'SATARA', 'Agency Name' => 'Om Consultant'],      // not capitals
+            ['Loan No' => '1010210000000017', 'Branch' => 'SATARA', 'Agency Name' => 'OM CONSULTANTS'],     // wrong spelling
+        ];
+        $csv = implode("\t", AllocationImportController::COLUMNS) . "\n" . implode("\n", array_map(fn ($r) => $this->row($r), $rows)) . "\n";
+        $this->post('/allocations/import/source', ['import_from' => 'file', 'file' => UploadedFile::fake()->createWithContent('a.csv', $csv)]);
+        $this->post('/allocations/import');
+
+        $this->assertSame(['1010210000000011', '1010210000000012'], CollectionCase::orderBy('case_no')->pluck('case_no')->all());
+        $this->assertSame(5, session('alloc_import_result')['stats']['skipped']);
+        $this->assertStringContainsString('Branch "Satara" must be one of', collect(session('alloc_import_result')['problems'])->pluck('msg')->implode(' '));
+    }
+
     public function test_upload_in_bank_format(): void
     {
         $this->setUpData();

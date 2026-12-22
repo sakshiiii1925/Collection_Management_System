@@ -39,8 +39,8 @@ class AllocationReuploadTest extends TestCase
             EmployeeOfficeDetail::forceCreate(['employee_id' => $e->id, 'employee_type' => 'FOS']);
         }
 
-        $head = "Loan No,Customer Name,Total Due Amount,Bkt,Finance,Product,Fos Name\n";
-        $first = $head . "L100,AMIT KUMAR,5000,BKT-1,HDFC,TW,1001  RAVI FOS\nL200,ZED OTHER,900,BKT-2,BAJAJ,PL,1001  RAVI FOS\n";
+        $head = "Loan No,Customer Name,Total Due Amount,Bkt,Finance,Product,Fos Name,Allocation,Case Status,Branch\n";
+        $first = $head . "L100,AMIT KUMAR,5000,BKT-1,HDFC,TW,1001  RAVI FOS,ALLOCATED,ROLLBACK,SATARA\nL200,ZED OTHER,900,BKT-2,BAJAJ,PL,1001  RAVI FOS,ALLOCATED,ROLLBACK,SATARA\n";
 
         $r = $this->upload($first);
         $this->assertSame([2, 0, 0], [$r['stats']['created'], $r['stats']['updated'], $r['stats']['unchanged']]);
@@ -52,7 +52,7 @@ class AllocationReuploadTest extends TestCase
         $this->assertSame(['No change', 'No change'], array_column($r['preview'], 'action'));
 
         // L100 has a new amount, bucket and FOS; L200 is the same
-        $r = $this->upload($head . "L100,AMIT KUMAR,6500,BKT-3,HDFC,TW,1002  SITA FOS\nL200,ZED OTHER,900,BKT-2,BAJAJ,PL,1001  RAVI FOS\n");
+        $r = $this->upload($head . "L100,AMIT KUMAR,6500,BKT-3,HDFC,TW,1002  SITA FOS,ALLOCATED,ROLLBACK,SATARA\nL200,ZED OTHER,900,BKT-2,BAJAJ,PL,1001  RAVI FOS,ALLOCATED,ROLLBACK,SATARA\n");
         $this->assertSame([0, 1, 1], [$r['stats']['created'], $r['stats']['updated'], $r['stats']['unchanged']]);
         $this->assertSame('Update', $r['preview'][0]['action']);
         foreach (['Total Due Amount', 'Bkt', 'FOS'] as $what) {

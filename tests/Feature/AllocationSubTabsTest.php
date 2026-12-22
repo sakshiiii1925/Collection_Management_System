@@ -124,9 +124,9 @@ class AllocationSubTabsTest extends TestCase
 
         $this->case->update(['status' => 'normal']); // changed in the app (e.g. on a receipt)
 
-        $this->get("/allocations/report?year={$y}&month={$m}")->assertOk()->assertSee('Normal')->assertDontSee('ROLLBACK');
+        $this->get("/allocations/report?year={$y}&month={$m}")->assertOk()->assertSee('NORMAL')->assertDontSee('ROLLBACK');
         $csv = $this->get("/allocations/report/download?year={$y}&month={$m}&format=csv")->assertOk()->streamedContent();
-        $this->assertStringContainsString('Normal', $csv);
+        $this->assertStringContainsString('NORMAL', $csv);
         $this->assertStringNotContainsString('ROLLBACK', $csv);
 
         // a status that comes with the allocation file is kept as it is

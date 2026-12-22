@@ -250,7 +250,8 @@ class AllocationToolsController extends Controller implements HasMiddleware
     // ------------------------------------------------------------------
     // Allocation Report (IR): one row per loan allocated in the period, in the allocation-file layout
     // ------------------------------------------------------------------
-    private const IR_COLUMNS = [
+    /** The allocation file layout: the Allocation Report (IR) download and the Allocation Data Upload template use the same columns. */
+    public const IR_COLUMNS = [
         'Loan No', 'Customer Name', 'Emi Amount', 'Total Due Emi', 'Cbc', 'Lpp', 'Total Due Amount', 'Pos', 'Finance',
         'Product', 'Bkt', 'Branch', 'Allocation', 'Case Status', 'Fos Name', 'Agency Name', 'Agency Id', 'Agency Branch',
         'TL Name', 'Product Manager', 'Manager Name', 'Tele Caller', 'Office Address', 'Disbursal Date', 'Foreclosure Amount',
