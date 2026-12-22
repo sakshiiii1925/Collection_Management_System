@@ -15,7 +15,7 @@
             <h4 class="fw-bold mb-1">FOS Resolution</h4>
             <p class="text-muted mb-0">
                 Cases allocated to a FOS {{ $from->format('d M Y') }} – {{ $to->format('d M Y') }}, bucket-wise and then FOS-wise.
-                Flow = unpaid. Resolution = Stable + Normal + Rollback. Total = Flow + Resolution. % = status POS ÷ total POS × 100.
+                
             </p>
         </div>
         @can('reports.export')
