@@ -86,6 +86,54 @@ class AllocationSubTabsTest extends TestCase
         $this->assertStringNotContainsString('Amit Kumar', $empty);
     }
 
+    public function test_report_page_lists_the_period_and_every_heading_has_a_value_filter(): void
+    {
+        $y = now()->year;
+        $m = now()->month;
+        $r = $this->get("/allocations/report?year={$y}&month={$m}")->assertOk()->assertSee('Amit Kumar')->assertSee('Zed Other')->assertSee('2</strong> loan(s)', false);
+        foreach (['Loan No', 'Customer Name', 'Finance', 'Product', 'Fos Name', 'Product Manager', 'Tele Caller'] as $h) {
+            $r->assertSee('title="Click to filter ' . $h . '"', false);
+        }
+
+        // the list behind a heading: every product in the period, sorted
+        $values = fn (int $col, string $extra = '') => collect($this->getJson("/allocations/report/values?year={$y}&month={$m}&col={$col}{$extra}")->assertOk()->json('values'))->pluck('label')->all();
+        $this->assertSame(['CC', 'PL'], $values(9));
+        $this->assertSame(['Ravi Fos'], array_map(fn ($v) => preg_replace('/^\S+\s+/', '', $v), $values(14, '&q=ravi')));
+        $this->assertSame(['HDFC'], $values(8, '&fv[9][]=CC')); // other headings' choices narrow the list
+        $this->assertSame(['BAJAJ', 'HDFC'], $values(8, '&fv[8][]=HDFC')); // its own choice does not
+
+        // choosing a value filters the table (and a text filter still works)
+        $this->get("/allocations/report?year={$y}&month={$m}&fv[9][]=PL")->assertOk()->assertSee('Zed Other')->assertDontSee('Amit Kumar')->assertSee('match the filters');
+        $this->get("/allocations/report?year={$y}&month={$m}&fv[9][]=PL&fv[9][]=CC")->assertOk()->assertSee('Zed Other')->assertSee('Amit Kumar');
+        $this->get("/allocations/report?year={$y}&month={$m}&fv[8][]=HDFC&fv[9][]=PL")->assertOk()->assertSee('No allocation found')->assertDontSee('Amit Kumar');
+        $this->get("/allocations/report?year={$y}&month={$m}&f[1]=amit")->assertOk()->assertSee('Amit Kumar')->assertDontSee('Zed Other');
+
+        // the download keeps the page's choices
+        $csv = $this->get("/allocations/report/download?year={$y}&month={$m}&format=csv&fv[8][]=BAJAJ")->assertOk()->streamedContent();
+        $this->assertStringContainsString('Zed Other', $csv);
+        $this->assertStringNotContainsString('Amit Kumar', $csv);
+        $this->get('/allocations/report?year=' . ($y - 1))->assertOk()->assertDontSee('Amit Kumar');
+    }
+
+    public function test_changing_case_status_shows_in_the_ir_report_and_list(): void
+    {
+        $y = now()->year;
+        $m = now()->month;
+        $this->case->update(['source_case_status' => 'ROLLBACK']);
+        $this->get("/allocations/report?year={$y}&month={$m}")->assertOk()->assertSee('ROLLBACK');
+
+        $this->case->update(['status' => 'normal']); // changed in the app (e.g. on a receipt)
+
+        $this->get("/allocations/report?year={$y}&month={$m}")->assertOk()->assertSee('Normal')->assertDontSee('ROLLBACK');
+        $csv = $this->get("/allocations/report/download?year={$y}&month={$m}&format=csv")->assertOk()->streamedContent();
+        $this->assertStringContainsString('Normal', $csv);
+        $this->assertStringNotContainsString('ROLLBACK', $csv);
+
+        // a status that comes with the allocation file is kept as it is
+        $this->case->update(['source_case_status' => 'ACTIVE']);
+        $this->assertSame('ACTIVE', $this->case->fresh()->source_case_status);
+    }
+
     public function test_allocation_delete_by_fos_name(): void
     {
         $this->case->update(['import_data' => ['Total Due Emi' => '3000', 'Allocation' => 'Fresh']]);

@@ -125,6 +125,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/allocations/import/validate', [\App\Http\Controllers\AllocationImportController::class, 'validateData'])->name('allocations.import.validate');
     Route::post('/allocations/import', [\App\Http\Controllers\AllocationImportController::class, 'import'])->name('allocations.import.store');
     Route::get('/allocations/import/results', [\App\Http\Controllers\AllocationImportController::class, 'results'])->name('allocations.import.results');
+    Route::get('/allocations/import/changes/{token}', [\App\Http\Controllers\AllocationImportController::class, 'changeReport'])->name('allocations.import.changes');
     Route::post('/allocations/import/cancel', [\App\Http\Controllers\AllocationImportController::class, 'cancel'])->name('allocations.import.cancel');
     Route::get('/allocations/import/template', [\App\Http\Controllers\AllocationImportController::class, 'template'])->name('allocations.import.template');
     Route::get('/allocations', [AllocationController::class, 'index'])->name('allocations.index');
@@ -136,6 +137,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/allocations/list', [$tools, 'list'])->name('allocations.list');
     Route::get('/allocations/list/download', [$tools, 'listDownload'])->name('allocations.list.download');
     Route::get('/allocations/report', [$tools, 'report'])->name('allocations.report');
+    Route::get('/allocations/report/values', [$tools, 'reportValues'])->name('allocations.report.values');
     Route::get('/allocations/report/download', [$tools, 'reportDownload'])->name('allocations.report.download');
     Route::get('/allocations/delete', [$tools, 'deleteIndex'])->name('allocations.delete');
     Route::post('/allocations/delete', [$tools, 'deleteRemove'])->name('allocations.delete.remove');

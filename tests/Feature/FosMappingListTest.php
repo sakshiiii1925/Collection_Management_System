@@ -32,6 +32,13 @@ class FosMappingListTest extends TestCase
         $this->get('/fos-mapping?show=all')->assertOk()->assertSee('Fos Unmapped');
 
         $this->get('/fos-mapping')->assertOk()->assertSee('Fos One')->assertSee('Fos Two')->assertSee('Meena M')->assertSee('Sita T')->assertSee('Pratap PM');
+        // one row per product
+        $two = Employee::where('employee_id', 'F1')->first();
+        $two->update(['product' => ['HDFC', 'TW']]);
+        $two->productManagers()->create(['product' => 'TW', 'product_manager_name' => 'Rekha PM']);
+        $rows = $this->get('/fos-mapping')->viewData('fos')->getCollection();
+        $this->assertEqualsCanonicalizing(['HDFC', 'TW'], $rows->where('e.employee_id', 'F1')->pluck('product')->all());
+        $this->assertSame(2, $rows->filter(fn ($r) => $r['e']->employee_id === 'F1')->count());
         $this->get('/fos-mapping?manager_name=Meena M')->assertOk()->assertSee('Fos One')->assertDontSee('Fos Two');
         $this->get('/fos-mapping?product=HDFC')->assertOk()->assertSee('Fos One')->assertDontSee('Fos Two');
         $this->get('/fos-mapping?search=Two')->assertOk()->assertSee('Fos Two')->assertDontSee('Fos One');

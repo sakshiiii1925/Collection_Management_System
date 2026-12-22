@@ -11,10 +11,20 @@ use Illuminate\Http\Request;
 class FosMappingController extends Controller
 {
     /** Headings of the mapping upload file, in order. */
-    private const UPLOAD_HEADINGS = ['Aprov Emp Id', 'Product', 'Team Leader Name', 'Product Manager Name', 'Manager Name', 'Tele Caller Name', 'Finance Name'];
+    private const UPLOAD_HEADINGS = ['Emp Id FOS Name', 'Product', 'Emp Id Team Leader Name', 'Emp Id Product Manager Name', 'Emp Id Manager Name', 'Emp Id Tele Caller Name', 'Finance Name'];
 
     /** Upload headings (as normalised by SheetReader) => column used below. The Download button's headings also work. */
     private const UPLOAD_ALIASES = [
+        'emp_id_fos_name' => 'fos_id',
+        'emp_idfos_name' => 'fos_id',
+        'emp_id_team_leader_name' => 'team_leader',
+        'emp_idteam_leader_name' => 'team_leader',
+        'emp_id_product_manager_name' => 'product_manager',
+        'emp_idproduct_manager_name' => 'product_manager',
+        'emp_id_manager_name' => 'manager',
+        'emp_idmanager_name' => 'manager',
+        'emp_id_tele_caller_name' => 'telecaller_tco',
+        'emp_idtele_caller_name' => 'telecaller_tco',
         'aprov_emp_id' => 'fos_id',
         'team_leader_name' => 'team_leader',
         'product_manager_name' => 'product_manager',
@@ -52,11 +62,15 @@ class FosMappingController extends Controller
         // each with that product's Product Manager
         if (\App\Support\TableExport::wants($request) && $request->query('layout') === 'upload') {
             $rows = [];
+            // people are written "ID  NAME" so the file can be uploaded back as it is
+            $codes = Employee::pluck('employee_id', 'name_as_per_aadhaar');
+            $withCode = fn ($code, string $name) => preg_match('/^\d+$/', (string) $code) ? $code . '  ' . $name : $name;
+            $who = fn (?string $name) => $name ? $withCode($codes[$name] ?? '', $name) : null;
             foreach ($fos->reorder()->orderBy('employees.id')->get() as $e) {
                 foreach ($e->product_list ?: [null] as $product) {
                     $rows[] = [
-                        $e->employee_id, $product, $e->mappingFor($product, 'team_leader_name'), $e->mappingFor($product, 'product_manager_name'),
-                        $e->mappingFor($product, 'manager_name'), $e->mappingFor($product, 'telecaller_name'), $e->mappingFor($product, 'finance_name'),
+                        preg_match('/^\d+$/', (string) $e->employee_id) ? $e->employee_id . '  ' . $e->name_as_per_aadhaar : $e->employee_id, $product, $who($e->mappingFor($product, 'team_leader_name')), $who($e->mappingFor($product, 'product_manager_name')),
+                        $who($e->mappingFor($product, 'manager_name')), $who($e->mappingFor($product, 'telecaller_name')), $e->mappingFor($product, 'finance_name'),
                     ];
                 }
             }
@@ -96,7 +110,19 @@ class FosMappingController extends Controller
             });
         }
 
-        $fos = $fos->paginate(20)->withQueryString();
+        // One row per FOS and product, each with that product's own mapping
+        $rows = [];
+        foreach ($fos->get() as $e) {
+            foreach ($e->product_list ?: [null] as $product) {
+                $rows[] = ['e' => $e, 'product' => $product];
+            }
+        }
+        $perPage = 20;
+        $page = max(1, (int) $request->query('page', 1));
+        $fos = new \Illuminate\Pagination\LengthAwarePaginator(
+            array_slice($rows, ($page - 1) * $perPage, $perPage), count($rows), $perPage, $page,
+            ['path' => $request->url(), 'query' => $request->query()]
+        );
 
         return view('fos-mapping.index', ['fos' => $fos]);
     }
@@ -402,7 +428,7 @@ class FosMappingController extends Controller
             return $out;
         }, $rows);
         if (! $rows || ! array_key_exists('fos_id', $rows[0])) {
-            return back()->withErrors(['file' => 'The file needs an "Aprov Emp Id" column in the first line, followed by the data. Use the Download button to get the format.']);
+            return back()->withErrors(['file' => 'The file needs an "Emp Id FOS Name" column in the first line, followed by the data. Use the Download button to get the format.']);
         }
 
         // file column => [office detail field, label]
@@ -485,7 +511,7 @@ class FosMappingController extends Controller
                 if ($field === 'finance_name') {
                     [$name, $why] = [$match($value, EmployeeOfficeDetail::FINANCES), 'not found'];
                 } elseif ($saved = collect([$employee->officeDetails->$field])->merge($employee->productManagers->pluck($field))
-                    ->first(fn ($v) => filled($v) && $key($v) === $key($value))) {
+                    ->first(fn ($v) => filled($v) && in_array($key($v), [$key($value), $key(preg_replace('/^\s*\d+(?:\.0+)?[\s\-]+/u', '', $value))], true))) {
                     // already saved for this FOS (the default or a product): accepted as it is
                     [$name, $why] = [$saved, null];
                 } else {

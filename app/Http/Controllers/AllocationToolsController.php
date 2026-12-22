@@ -23,7 +23,7 @@ class AllocationToolsController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware('permission:allocations.view', only: ['list', 'listDownload', 'report', 'reportDownload', 'monthly', 'monthlyDownload', 'download', 'downloadFile']),
+            new Middleware('permission:allocations.view', only: ['list', 'listDownload', 'report', 'reportValues', 'reportDownload', 'monthly', 'monthlyDownload', 'download', 'downloadFile']),
             new Middleware('permission:allocations.assign', only: ['deleteIndex', 'deleteRemove', 'tcoReallocation', 'tcoReallocate']),
         ];
     }
@@ -94,12 +94,130 @@ class AllocationToolsController extends Controller implements HasMiddleware
     // ------------------------------------------------------------------
     public function report(Request $request)
     {
+        $filters = $this->irFilters($request);
+        $loans = $this->periodQuery($request)->reorder()->distinct()->count('case_allocations.case_id');
+
+        // One page of rows that pass the column filters. The rows are built per loan (several columns come from the FOS and
+        // its mapping), so the filters are applied to the built rows, in chunks, and only the requested page is kept.
+        [$cases, $rowsFor] = $this->irSource($request, false);
+        $perPage = 50;
+        $page = max(1, (int) $request->query('page', 1));
+        $skip = ($page - 1) * $perPage;
+        $matched = 0;
+        $rows = [];
+        $cases->chunkById(500, function ($chunk) use ($rowsFor, $filters, $skip, $perPage, $loans, &$matched, &$rows) {
+            foreach ($rowsFor($chunk) as $row) {
+                if (! $this->irMatches($row, $filters)) {
+                    continue;
+                }
+                if ($matched >= $skip && count($rows) < $perPage) {
+                    $rows[] = $row;
+                }
+                $matched++;
+            }
+            // without filters the total is already known, so stop once the page is full
+            if (! $filters && count($rows) >= $perPage) {
+                $matched = $loans;
+
+                return false;
+            }
+        });
+
         return view('allocations.report', [
             'years' => $this->years(),
             'year' => (int) $request->input('year', now()->year),
             'month' => $request->input('month', now()->month),
             'count' => $this->periodQuery($request)->count(),
-            'loans' => $this->periodQuery($request)->reorder()->distinct()->count('case_allocations.case_id'),
+            'loans' => $loans,
+            'columns' => self::IR_COLUMNS,
+            'filters' => $filters,
+            'picked' => (array) $request->input('fv', []),
+            'texts' => (array) $request->input('f', []),
+            'rows' => (new \Illuminate\Pagination\LengthAwarePaginator($rows, $matched, $perPage, $page, ['path' => $request->url(), 'query' => $request->query()])),
+            'cell' => fn ($v) => $this->irCell($v),
+        ]);
+    }
+
+    /** Text of a report cell as shown and as filtered. */
+    private function irCell($v): string
+    {
+        return $v instanceof \DateTimeInterface ? $v->format('d-m-Y') : trim((string) $v);
+    }
+
+    /** Marks an empty cell in the value lists. */
+    private const BLANK = '__blank__';
+
+    /**
+     * Column filters from the page: f[<column>] = text the cell contains, fv[<column>][] = values picked from the
+     * column's list (exact). Returns column => ['contains' => ?string, 'in' => ?array].
+     */
+    private function irFilters(Request $request): array
+    {
+        $out = [];
+        foreach ((array) $request->input('f', []) as $i => $text) {
+            if (is_scalar($text) && trim((string) $text) !== '' && isset(self::IR_COLUMNS[(int) $i])) {
+                $out[(int) $i]['contains'] = mb_strtolower(trim((string) $text));
+            }
+        }
+        foreach ((array) $request->input('fv', []) as $i => $values) {
+            $values = array_values(array_filter((array) $values, 'is_scalar'));
+            if ($values && isset(self::IR_COLUMNS[(int) $i])) {
+                $out[(int) $i]['in'] = array_map(fn ($v) => $v === self::BLANK ? '' : (string) $v, $values);
+            }
+        }
+
+        return $out;
+    }
+
+    /** True when the row passes every filter (except the one on column $except, used for that column's own list). */
+    private function irMatches(array $row, array $filters, ?int $except = null): bool
+    {
+        foreach ($filters as $i => $f) {
+            if ($i === $except) {
+                continue;
+            }
+            $cell = $this->irCell($row[$i] ?? '');
+            if (isset($f['contains']) && ! str_contains(mb_strtolower($cell), $f['contains'])) {
+                return false;
+            }
+            if (isset($f['in']) && ! in_array($cell, $f['in'], true)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /** Values of one column for its header list: every value in the period (other columns' filters still apply). */
+    public function reportValues(Request $request)
+    {
+        $request->validate(['col' => ['required', 'integer', 'between:0,' . (count(self::IR_COLUMNS) - 1)], 'q' => ['nullable', 'string', 'max:100']]);
+        $col = (int) $request->col;
+        $filters = $this->irFilters($request);
+        $q = mb_strtolower(trim((string) $request->q));
+        $limit = 300;
+        $values = [];
+
+        [$cases, $rowsFor] = $this->irSource($request, false);
+        $cases->chunkById(500, function ($chunk) use ($rowsFor, $filters, $col, $q, &$values) {
+            foreach ($rowsFor($chunk) as $row) {
+                if (! $this->irMatches($row, $filters, $col)) {
+                    continue;
+                }
+                $v = $this->irCell($row[$col] ?? '');
+                if ($q === '' || str_contains(mb_strtolower($v), $q)) {
+                    $values[$v] = true;
+                }
+            }
+        });
+
+        $values = array_map('strval', array_keys($values));
+        natcasesort($values);
+        $truncated = count($values) > $limit;
+
+        return response()->json([
+            'values' => array_map(fn ($v) => ['value' => $v === '' ? self::BLANK : $v, 'label' => $v === '' ? '(Blanks)' : $v], array_slice(array_values($values), 0, $limit)),
+            'truncated' => $truncated,
         ]);
     }
 
@@ -139,11 +257,9 @@ class AllocationToolsController extends Controller implements HasMiddleware
         'No Of Bounces', 'Dpd', 'Current Dpd', 'Tenure', 'Chq No', 'Mad Amt', 'Lbkt Amt', 'Rollback Amt', 'Case Type',
     ];
 
-    private function irDownload(Request $request, bool $fosOnly = false)
+    /** The loans allocated in the period and the closure that turns a chunk of them into report rows. */
+    private function irSource(Request $request, bool $fosOnly): array
     {
-        $xlsx = $request->input('format', 'xlsx') === 'xlsx';
-        $name = ($fosOnly ? 'Monthly_Allocation_' : 'Allocation_Report_IR_') . $this->periodLabel($request);
-
         // Monthly Allocation is the same file, limited to FOS allocations (optionally one FOS)
         $periodQuery = fn () => $this->periodQuery($request)
             ->when($fosOnly, fn ($q) => $q->where('case_allocations.role_type', 'FOS'))
@@ -178,10 +294,22 @@ class AllocationToolsController extends Controller implements HasMiddleware
             return $rows;
         };
 
-        return $this->deliver($name, $fosOnly ? 'monthly-allocation' : 'allocation-report-ir', self::IR_COLUMNS, function (\Closure $push) use ($cases, $rowsFor) {
-            $cases->chunkById(500, function ($chunk) use ($push, $rowsFor) {
+        return [$cases, $rowsFor];
+    }
+
+    private function irDownload(Request $request, bool $fosOnly = false)
+    {
+        $xlsx = $request->input('format', 'xlsx') === 'xlsx';
+        $name = ($fosOnly ? 'Monthly_Allocation_' : 'Allocation_Report_IR_') . $this->periodLabel($request);
+        $filters = $this->irFilters($request); // the column filters chosen on the page also apply to the file
+        [$cases, $rowsFor] = $this->irSource($request, $fosOnly);
+
+        return $this->deliver($name, $fosOnly ? 'monthly-allocation' : 'allocation-report-ir', self::IR_COLUMNS, function (\Closure $push) use ($cases, $rowsFor, $filters) {
+            $cases->chunkById(500, function ($chunk) use ($push, $rowsFor, $filters) {
                 foreach ($rowsFor($chunk) as $row) {
-                    $push($row);
+                    if ($this->irMatches($row, $filters)) {
+                        $push($row);
+                    }
                 }
             });
         }, $xlsx);

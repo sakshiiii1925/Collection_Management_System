@@ -58,6 +58,34 @@ class AllocationUploadTest extends TestCase
         $this->assertEquals(1, CaseAllocation::where('case_id', $case->id)->where('role_type', 'TCO')->whereNull('released_at')->count());
     }
 
+    public function test_reuploading_a_file_gives_a_change_report_with_old_and_new_values(): void
+    {
+        $this->setUpData();
+        $e = Employee::forceCreate(['employee_id' => '1300', 'name_as_per_aadhaar' => 'FOS 1300', 'employee_status' => 'active']);
+        EmployeeOfficeDetail::forceCreate(['employee_id' => $e->id, 'employee_type' => 'FOS']);
+        $load = function (array $over) {
+            $csv = implode("\t", AllocationImportController::COLUMNS) . "\n" . $this->row(['Loan No' => '1010210000777777'] + $over) . "\n";
+            $this->post('/allocations/import/source', ['import_from' => 'file', 'file' => UploadedFile::fake()->createWithContent('a.csv', $csv)]);
+            $this->post('/allocations/import');
+        };
+
+        $load([]);
+        $this->get('/allocations/import/results')->assertOk()->assertDontSee('Download change report'); // nothing changed yet
+
+        // same loan again: new amount, new bucket, new FOS
+        $load(['Pos' => '30000', 'Bkt' => '2', 'Fos Emp Id' => '1300']);
+        $page = $this->get('/allocations/import/results')->assertOk()->assertSee('Download change report');
+        preg_match('#/allocations/import/changes/([A-Za-z0-9]{32})#', $page->getContent(), $m);
+
+        $csv = $this->get('/allocations/import/changes/' . $m[1])->assertOk()->streamedContent() ?: file_get_contents(storage_path('app/alloc-changes/' . $m[1] . '.csv'));
+        $csv = str_replace('"', '', $csv);
+        $this->assertStringContainsString('Loan No,Customer Name,Changed Field,Old Value,New Value,File Row', $csv);
+        $this->assertStringContainsString('1010210000777777,AKSHAY RAMGUDE,Total Due Amount,21191.00,30000', $csv);
+        $this->assertStringContainsString('FOS (allocation),FOS 1220,FOS 1300', $csv);
+        $this->assertStringContainsString('Bkt,1,2', $csv);
+        $this->get('/allocations/import/changes/not-a-real-token')->assertNotFound();
+    }
+
     public function test_upload_in_bank_format(): void
     {
         $this->setUpData();

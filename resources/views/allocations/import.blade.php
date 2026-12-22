@@ -119,7 +119,7 @@
         <div class="card-header bg-white py-3"><h6 class="fw-bold mb-0">How the data is read</h6></div>
         <div class="card-body small">
             <ul class="mb-0">
-                <li><strong>Loan No</strong> is the case number. If it already exists the case is <em>updated</em>; otherwise it is created.</li>
+                <li><strong>Loan No</strong> is the case number. If it already exists the case is <em>updated</em> with whatever is different in the file (loading the same file again changes nothing); otherwise it is created.</li>
                 <li>The FOS / TCO come from <strong>Fos Emp Id</strong> / <strong>Tco Emp Id</strong>, or from <strong>Fos Name</strong> / <strong>Tele Caller</strong> written as <code>1897  NAME</code>. They must be <em>active</em> in Employee Master. A new person replaces the earlier one.</li>
                 <li><strong>Total Due Amount</strong> is the amount to recover; if blank, <strong>Pos</strong> is used. <strong>Bkt</strong> sets the bucket: 1 to 12 (also BKT-1 &hellip; BKT-12), BKT-X = current, MATURE = matured, WOFF = written off.</li>
                 <li><strong>Branch</strong> must match a branch name or code in Agency &amp; Branch. All other columns are stored with the case.</li>
@@ -220,8 +220,8 @@
     @if($step === 3)
     @php $s = $result['stats']; $errs = collect($result['problems'])->where('level', 'error'); $warns = collect($result['problems'])->where('level', 'warning'); @endphp
     <div class="row g-3 mb-3">
-        @foreach([['Rows in data', $s['rows'], 'secondary'], ['Cases to create', $s['created'], 'success'], ['Cases to update', $s['updated'], 'primary'], ['Allocations to make', $s['allocated'], 'info'], ['Warnings', $s['warnings'], 'warning'], ['Rows skipped', $s['skipped'], 'danger']] as [$l, $v, $c])
-            <div class="col-6 col-md-4 col-xl-2"><div class="card border-0 shadow-sm h-100"><div class="card-body py-3">
+        @foreach([['Rows in data', $s['rows'], 'secondary'], ['Cases to create', $s['created'], 'success'], ['Cases to update', $s['updated'], 'primary'], ['No change', $s['unchanged'], 'secondary'], ['Allocations to make', $s['allocated'], 'info'], ['Warnings', $s['warnings'], 'warning'], ['Rows skipped', $s['skipped'], 'danger']] as [$l, $v, $c])
+            <div class="col-6 col-md-4 col-xl"><div class="card border-0 shadow-sm h-100"><div class="card-body py-3">
                 <div class="text-muted small">{{ $l }}</div><div class="fs-4 fw-bold text-{{ $c }}">{{ number_format($v) }}</div>
             </div></div></div>
         @endforeach
@@ -262,12 +262,13 @@
         <div class="card-header bg-white py-3"><h6 class="fw-bold mb-0">Preview (first {{ count($result['preview']) }} loadable rows)</h6></div>
         <div class="table-responsive">
             <table class="table table-sm align-middle mb-0">
-                <thead class="table-light"><tr><th>Row</th><th>Loan No</th><th>Customer</th><th>Bucket</th><th class="text-end">Total Due Amount</th><th>Branch</th><th>FOS</th><th>TCO</th><th>Action</th></tr></thead>
+                <thead class="table-light"><tr><th>Row</th><th>Loan No</th><th>Customer</th><th>Bucket</th><th class="text-end">Total Due Amount</th><th>Branch</th><th>FOS</th><th>TCO</th><th>Action</th><th>What changes</th></tr></thead>
                 <tbody>
                 @foreach($result['preview'] as $p)
                     <tr><td>{{ $p['row'] }}</td><td>{{ $p['loan_no'] }}</td><td>{{ $p['customer'] }}</td><td>{{ $p['bucket'] }}</td>
                         <td class="text-end">{{ $inr($p['amount']) }}</td><td>{{ $p['branch'] }}</td><td>{{ $p['fos'] }}</td><td>{{ $p['tco'] }}</td>
-                        <td><span class="badge bg-{{ $p['action'] === 'Create' ? 'success' : 'primary' }}">{{ $p['action'] }}</span></td></tr>
+                        <td><span class="badge bg-{{ ['Create' => 'success', 'Update' => 'primary'][$p['action']] ?? 'secondary' }}">{{ $p['action'] }}</span></td>
+                        <td class="small text-muted">{{ $p['changes'] ?? '' }}</td></tr>
                 @endforeach
                 </tbody>
             </table>
@@ -289,12 +290,12 @@
         <div class="card-header bg-white py-3"><h6 class="fw-bold mb-0">Data Load Results <span class="text-muted fw-normal small">&mdash; {{ $result['label'] ?? '' }}</span></h6></div>
         <div class="card-body">
             <div class="alert alert-success"><i class="bi bi-check-circle me-1"></i>
-                {{ number_format($s['created']) }} case(s) created, {{ number_format($s['updated']) }} updated, {{ number_format($s['allocated']) }} allocation(s) made.
+                {{ number_format($s['created']) }} case(s) created, {{ number_format($s['updated']) }} updated, {{ number_format($s['unchanged'] ?? 0) }} unchanged, {{ number_format($s['allocated']) }} allocation(s) made.
                 @if($s['skipped'])<br>{{ number_format($s['skipped']) }} row(s) skipped.@endif
             </div>
             <div class="row g-3">
-                @foreach([['Rows in data', $s['rows'], 'secondary'], ['Created', $s['created'], 'success'], ['Updated', $s['updated'], 'primary'], ['Allocated', $s['allocated'], 'info'], ['Warnings', $s['warnings'], 'warning'], ['Skipped', $s['skipped'], 'danger']] as [$l, $v, $c])
-                    <div class="col-6 col-md-4 col-xl-2"><div class="border rounded p-3"><div class="text-muted small">{{ $l }}</div><div class="fs-4 fw-bold text-{{ $c }}">{{ number_format($v) }}</div></div></div>
+                @foreach([['Rows in data', $s['rows'], 'secondary'], ['Created', $s['created'], 'success'], ['Updated', $s['updated'], 'primary'], ['No change', $s['unchanged'] ?? 0, 'secondary'], ['Allocated', $s['allocated'], 'info'], ['Warnings', $s['warnings'], 'warning'], ['Skipped', $s['skipped'], 'danger']] as [$l, $v, $c])
+                    <div class="col-6 col-md-4 col-xl"><div class="border rounded p-3"><div class="text-muted small">{{ $l }}</div><div class="fs-4 fw-bold text-{{ $c }}">{{ number_format($v) }}</div></div></div>
                 @endforeach
             </div>
         </div>
@@ -320,6 +321,9 @@
     @endif
 
     <div class="d-flex gap-2 flex-wrap">
+        @if(!empty($result['change_report']))
+            <a href="{{ route('allocations.import.changes', $result['change_report']) }}" class="btn btn-success"><i class="bi bi-download me-1"></i> Download change report ({{ number_format($result['change_count']) }} change(s))</a>
+        @endif
         <a href="{{ route('allocations.index', ['allocation' => 'allocated']) }}" class="btn btn-primary"><i class="bi bi-folder2-open me-1"></i> View allocated cases</a>
         <form method="POST" action="{{ route('allocations.import.cancel') }}">@csrf<button class="btn btn-light border"><i class="bi bi-upload me-1"></i> Load more data</button></form>
     </div>

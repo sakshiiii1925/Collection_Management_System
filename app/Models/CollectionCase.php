@@ -52,6 +52,11 @@ class CollectionCase extends Model
             if (blank($case->bucket) || ($case->isDirty('dpd') && ! $case->isDirty('bucket') && $case->bucket !== self::WRITE_OFF)) {
                 $case->bucket = self::bucketFor((int) $case->dpd);
             }
+            // The Case Status shown in the allocation list / IR report is the one from the allocation file; when the
+            // status is changed here (Stable, Rollback, Normal, Unpaid) the reports follow it.
+            if ($case->exists && $case->isDirty('status') && ! $case->isDirty('source_case_status')) {
+                $case->source_case_status = self::STATUSES[$case->status] ?? $case->status;
+            }
         });
     }
 

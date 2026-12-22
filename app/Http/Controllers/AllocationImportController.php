@@ -15,6 +15,7 @@ use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -208,10 +209,45 @@ class AllocationImportController extends Controller implements HasMiddleware
         $rows = $this->canonical($this->loadRows($state), $state);
         $result = DB::transaction(fn () => $this->process($rows, true, $request->user()));
         $result['label'] = $state['label'];
+        $this->saveChangeReport($result);
         $this->discard($request);
         $request->session()->put('alloc_import_result', $result);
 
         return redirect()->route('allocations.import.results');
+    }
+
+    /** Keeps the change log in a file (not in the session, it can be large) and notes its token in the result. */
+    private function saveChangeReport(array &$result): void
+    {
+        $log = $result['change_log'] ?? [];
+        unset($result['change_log']);
+        if (! $log) {
+            return;
+        }
+        $dir = storage_path('app/alloc-changes');
+        File::ensureDirectoryExists($dir);
+        foreach (File::files($dir) as $old) {   // reports are kept for 30 days
+            if ($old->getMTime() < now()->subDays(30)->getTimestamp()) {
+                File::delete($old->getPathname());
+            }
+        }
+        $token = Str::random(32);
+        $out = fopen($dir . '/' . $token . '.csv', 'w');
+        fwrite($out, "\xEF\xBB\xBF");
+        fputcsv($out, ['Loan No', 'Customer Name', 'Changed Field', 'Old Value', 'New Value', 'File Row']);
+        foreach ($log as $row) {
+            fputcsv($out, $row);
+        }
+        fclose($out);
+        $result['change_report'] = $token;
+        $result['change_count'] = count($log);
+    }
+
+    public function changeReport(string $token)
+    {
+        abort_unless(preg_match('/^[A-Za-z0-9]{32}$/', $token) && is_file($path = storage_path('app/alloc-changes/' . $token . '.csv')), 404);
+
+        return response()->download($path, 'Allocation_Changes_' . date('Y-m-d_His', filemtime($path)) . '.csv', ['Content-Type' => 'text/csv']);
     }
 
     public function results(Request $request)
@@ -349,11 +385,59 @@ class AllocationImportController extends Controller implements HasMiddleware
             ->groupBy('case_id');
         $caseIds = CollectionCase::withTrashed()->pluck('id', 'case_no')->all();
 
-        $stats = ['rows' => count($rows), 'created' => 0, 'updated' => 0, 'allocated' => 0, 'skipped' => 0, 'warnings' => 0];
+        $stats = ['rows' => count($rows), 'created' => 0, 'updated' => 0, 'unchanged' => 0, 'allocated' => 0, 'skipped' => 0, 'warnings' => 0];
+
+        // The loans already in the system, as they are now: a re-uploaded file is compared with them so only real changes count
+        $labels = [
+            'customer_name' => 'Customer Name', 'finance_name' => 'Finance', 'product' => 'Product', 'mobile' => 'Mobile No1',
+            'alternate_mobile' => 'Mobile No2', 'address' => 'Address', 'outstanding_amount' => 'Total Due Amount', 'emi_amount' => 'Emi Amount',
+            'pos_amount' => 'Pos', 'mad_amount' => 'Mad Amt', 'dpd' => 'Dpd', 'bucket' => 'Bkt', 'branch_id' => 'Branch', 'agency_id' => 'Agency',
+            'allocation_date' => 'Al Date', 'lot_no' => 'Lot No', 'bank_status' => 'Bank Status', 'source_case_status' => 'Case Status',
+            'import_data' => 'Other columns', 'team_leader_id' => 'TL', 'product_manager_id' => 'Product Manager',
+        ];
+        $current = [];
+        $fileLoans = [];
+        foreach ($rows as $r) {
+            if ($no = $this->loanNo($r['loan_no'] ?? '')) {
+                $fileLoans[$no] = true;
+            }
+        }
+        foreach (array_chunk(array_keys($fileLoans), 1000) as $chunk) {
+            foreach (CollectionCase::whereIn('case_no', array_map('strval', $chunk))->get(['id', 'case_no', 'loan_account_no', ...array_keys($labels)]) as $c) {
+                $current[$c->case_no] = $c;
+            }
+        }
         $problems = [];
         $preview = [];
         $seen = [];
         $line = 1;
+
+        // Change report: one entry per changed value of an already loaded loan (old value -> value in the file)
+        $changeLog = [];
+        $branchNames = Branch::pluck('name', 'id')->all();
+        $agencyNames = $agencies->pluck('name', 'id')->all();
+        $employeeNames = null;
+        $shown = function (string $field, $v) use (&$employeeNames, $branchNames, $agencyNames): string {
+            if ($v === null || $v === '') {
+                return '';
+            }
+            if ($v instanceof \DateTimeInterface) {
+                return $v->format('Y-m-d');
+            }
+            if ($field === 'branch_id') {
+                return $branchNames[$v] ?? (string) $v;
+            }
+            if ($field === 'agency_id') {
+                return $agencyNames[$v] ?? (string) $v;
+            }
+            if (in_array($field, ['team_leader_id', 'product_manager_id'], true)) {
+                $employeeNames ??= Employee::withTrashed()->pluck('name_as_per_aadhaar', 'id')->all();
+
+                return $employeeNames[$v] ?? (string) $v;
+            }
+
+            return is_array($v) ? json_encode($v, JSON_UNESCAPED_UNICODE) : (string) $v;
+        };
 
         foreach ($rows as $r) {
             $line++;
@@ -466,16 +550,59 @@ class AllocationImportController extends Controller implements HasMiddleware
             }
 
             $isUpdate = array_key_exists($loanNo, $existing) || isset($seen[$loanNo]);
-            $isUpdate ? $stats['updated']++ : $stats['created']++;
             $seen[$loanNo] = true;
 
             $newAlloc = 0;
+            $changes = [];
             foreach ($targets as $type => $employeeId) {
                 $cid = $caseIds[$loanNo] ?? null;
                 $has = $cid && $live->has($cid) && $live[$cid]->contains(fn ($a) => $a->role_type === $type && (int) $a->employee_id === (int) $employeeId);
                 if (! $has) {
                     $newAlloc++;
+                    if ($isUpdate) {
+                        $changes[] = $type;
+                        $before = $cid && $live->has($cid) ? $live[$cid]->first(fn ($a) => $a->role_type === $type) : null;
+                        $employeeNames ??= Employee::withTrashed()->pluck('name_as_per_aadhaar', 'id')->all();
+                        $changeLog[] = [$loanNo, $r['customer_name'], $type . ' (allocation)', $before ? ($employeeNames[$before->employee_id] ?? '') : '', $names[$type], $line];
+                    }
                 }
+            }
+
+            // what in the file differs from the loan as it is now (a new FOS / TCO counts too)
+            $probe = $current[$loanNo] ?? null;
+            if ($probe) {
+                $before = $probe->getOriginal();
+                foreach (array_keys($probe->fill($payload)->getDirty()) as $field) {
+                    $changes[] = $labels[$field] ?? $field;
+                    if (! $isUpdate) {
+                        continue;
+                    }
+                    if ($field === 'import_data') {
+                        // the other columns of the file: one entry per column that changed
+                        $old = (array) ($before[$field] ?? []);
+                        $new = (array) ($payload[$field] ?? []);
+                        foreach (array_unique([...array_keys($old), ...array_keys($new)]) as $key) {
+                            if ((string) ($old[$key] ?? '') !== (string) ($new[$key] ?? '')) {
+                                $changeLog[] = [$loanNo, $r['customer_name'], (string) $key, (string) ($old[$key] ?? ''), (string) ($new[$key] ?? ''), $line];
+                            }
+                        }
+
+                        continue;
+                    }
+                    $changeLog[] = [$loanNo, $r['customer_name'], $labels[$field] ?? $field, $shown($field, $before[$field] ?? null), $shown($field, $payload[$field] ?? null), $line];
+                }
+            }
+            if ($isUpdate) {
+                $changed = $changes !== [];
+                $changed ? $stats['updated']++ : $stats['unchanged']++;
+            } else {
+                $stats['created']++;
+            }
+            // later rows of the same loan are compared with this one
+            if ($probe) {
+                $probe->syncOriginal();
+            } else {
+                $current[$loanNo] = tap((new CollectionCase)->fill($payload))->syncOriginal();
             }
 
             if ($commit) {
@@ -504,11 +631,13 @@ class AllocationImportController extends Controller implements HasMiddleware
                 $stats['allocated'] += $newAlloc;
             }
 
-            if (count($preview) < 15) {
+            $action = ! $isUpdate ? 'Create' : ($changes ? 'Update' : 'No change');
+            // the preview lists real creations and changes first; unchanged loans only fill it up a little
+            if (count($preview) < 15 && ($action !== 'No change' || $stats['unchanged'] <= 3)) {
                 $preview[] = [
                     'row' => $line, 'loan_no' => $loanNo, 'customer' => $r['customer_name'], 'bucket' => $bucket,
                     'amount' => $payload['outstanding_amount'], 'branch' => $branch?->name ?? '-',
-                    'fos' => $names['FOS'], 'tco' => $names['TCO'], 'action' => $isUpdate ? 'Update' : 'Create',
+                    'fos' => $names['FOS'], 'tco' => $names['TCO'], 'action' => $action, 'changes' => implode(', ', array_unique($changes)),
                 ];
             }
         }
@@ -516,7 +645,7 @@ class AllocationImportController extends Controller implements HasMiddleware
         $stats['valid'] = $stats['rows'] - $stats['skipped'];
         usort($problems, fn ($a, $b) => [$a['level'] === 'error' ? 0 : 1, $a['row']] <=> [$b['level'] === 'error' ? 0 : 1, $b['row']]);
 
-        return ['stats' => $stats, 'problems' => array_slice($problems, 0, 200), 'problem_total' => count($problems), 'preview' => $preview];
+        return ['stats' => $stats, 'problems' => array_slice($problems, 0, 200), 'problem_total' => count($problems), 'preview' => $preview, 'change_log' => $changeLog];
     }
 
     // ------------------------------------------------------------------ helpers
