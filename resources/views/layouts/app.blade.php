@@ -288,7 +288,7 @@
                     <strong>{{ auth()->user()->name }}</strong>
                     <small>{{ auth()->user()->getRoleNames()->first() ?? 'User' }}</small>
                 </div>
-                <i class="bi bi-three-dots ms-auto"></i>
+               
             </div>
         </aside>
 
@@ -307,13 +307,9 @@
 
 
                 <div class="topbar-actions">
-                    <button class="icon-button">
-                        <i class="bi bi-search"></i>
-                    </button>
+                   
 
-                    <button class="icon-button notification-button">
-                        <i class="bi bi-bell"></i>
-                        <span></span>
+                   
                     </button>
 
                     <div class="topbar-profile">
