@@ -40,7 +40,7 @@ class AllocationImportController extends Controller implements HasMiddleware
     /** Fields the loader understands: key => [label, required]. Everything else in the file is kept as extra data. */
     public const TARGETS = [
         'loan_no' => ['Loan No (case number)', true],
-        'customer_name' => ['Customer Name', true],
+        'customer_name' => ['Customer Name', false],
         'total_due_amount' => ['Total Due Amount', false],
         'pos' => ['Pos', false],
         'emi_amount' => ['Emi Amount', false],
@@ -60,8 +60,8 @@ class AllocationImportController extends Controller implements HasMiddleware
         'tele_caller' => ['Tele Caller (code + name)', false],
         'al_date' => ['Al Date (allocation date)', false],
         'lot_no' => ['Lot No', false],
-        'allocation' => ['Allocation', true],
-        'case_status' => ['Case Status', true],
+        'allocation' => ['Allocation', false],
+        'case_status' => ['Case Status', false],
         'bank_status' => ['Bank Status', false],
         'mad_amt' => ['Mad Amt', false],
         'customer_resident_address' => ['Customer Resident Address', false],
@@ -169,7 +169,7 @@ class AllocationImportController extends Controller implements HasMiddleware
                 $mapping[$key] = $src;
             }
         }
-        foreach (['loan_no' => 'Loan No', 'customer_name' => 'Customer Name'] as $key => $label) {
+        foreach (['loan_no' => 'Loan No'] as $key => $label) {
             if (! isset($mapping[$key])) {
                 $state['mapping'] = $mapping;
                 $request->session()->put('alloc_import', $state);
@@ -445,19 +445,20 @@ class AllocationImportController extends Controller implements HasMiddleware
         foreach ($rows as $r) {
             $line++;
             $loanNo = $this->loanNo($r['loan_no'] ?? '');
-            // Case Status and Allocation must be written exactly in the fixed capital-letter format, else the row is not uploaded
+            // Only Loan No is required. Case Status, Allocation, Branch and Agency Name may be blank, but when they are filled in they
+            // must be written exactly in the fixed capital-letter format, else the row is not uploaded
             $fileStatus = trim((string) ($r['case_status'] ?? ''));
             $fileAllocation = trim((string) ($r['allocation'] ?? ''));
             $formatErrors = [];
-            if (! in_array($fileStatus, CollectionCase::FILE_CASE_STATUSES, true)) {
+            if ($fileStatus !== '' && ! in_array($fileStatus, CollectionCase::FILE_CASE_STATUSES, true)) {
                 $formatErrors[] = 'Case Status "' . $fileStatus . '" must be one of ' . implode(', ', CollectionCase::FILE_CASE_STATUSES) . ' (capital letters)';
             }
-            if ($fileAllocation !== CollectionCase::FILE_ALLOCATION) {
+            if ($fileAllocation !== '' && $fileAllocation !== CollectionCase::FILE_ALLOCATION) {
                 $formatErrors[] = 'Allocation "' . $fileAllocation . '" must be ' . CollectionCase::FILE_ALLOCATION . ' (capital letters)';
             }
             // Branch and Agency Name: capital letters, spelled exactly as in Agency & Branch
             $fileBranch = trim((string) ($r['branch'] ?? ''));
-            if ($fileBranch === '' || $fileBranch !== strtoupper($fileBranch) || ! isset($branchByKey[$fileBranch])) {
+            if ($fileBranch !== '' && ($fileBranch !== strtoupper($fileBranch) || ! isset($branchByKey[$fileBranch]))) {
                 $formatErrors[] = 'Branch "' . $fileBranch . '" must be one of ' . implode(', ', $branchNamesList) . ' (capital letters, same spelling as Agency & Branch)';
             }
             $fileAgency = trim((string) ($r['agency_name'] ?? ''));
@@ -476,11 +477,9 @@ class AllocationImportController extends Controller implements HasMiddleware
 
                 continue;
             }
-            if (($r['customer_name'] ?? '') === '') {
-                $problems[] = ['level' => 'error', 'row' => $line, 'msg' => 'Customer Name is missing. Row skipped.'];
-                $stats['skipped']++;
-
-                continue;
+            // a blank Customer Name keeps the name already saved for the loan (new loans start without one)
+            if (trim((string) ($r['customer_name'] ?? '')) === '') {
+                $r['customer_name'] = ($current[$loanNo] ?? null)?->customer_name ?? '';
             }
             if (array_key_exists($loanNo, $existing) && $existing[$loanNo] !== null) {
                 $problems[] = ['level' => 'error', 'row' => $line, 'msg' => "Case {$loanNo} was deleted earlier. Row skipped."];
@@ -530,6 +529,27 @@ class AllocationImportController extends Controller implements HasMiddleware
                 'source_case_status' => ($r['case_status'] ?? '') ?: null,
                 'import_data' => $extra ?: null,
             ];
+
+            // A loan that is already loaded is updated only in the columns the file fills in: a column that is missing or
+            // blank keeps its saved value (so a file with just Loan No and the changed columns is a valid update).
+            if ($saved = $current[$loanNo] ?? null) {
+                $filled = fn (string ...$cols) => collect($cols)->contains(fn ($c) => trim((string) ($r[$c] ?? '')) !== '');
+                $fieldSource = [
+                    'customer_name' => ['customer_name'], 'finance_name' => ['finance'], 'product' => ['product'],
+                    'mobile' => ['mobile_no1'], 'alternate_mobile' => ['mobile_no2'], 'address' => ['customer_resident_address'],
+                    'outstanding_amount' => ['total_due_amount', 'pos'], 'emi_amount' => ['emi_amount'], 'pos_amount' => ['pos'],
+                    'mad_amount' => ['mad_amt'], 'dpd' => ['bkt', 'dpd', 'current_dpd'], 'bucket' => ['bkt', 'dpd', 'current_dpd'],
+                    'branch_id' => ['branch'], 'agency_id' => ['branch', 'agency_name', 'agency_id'], 'allocation_date' => ['al_date'],
+                    'lot_no' => ['lot_no'], 'bank_status' => ['bank_status'], 'source_case_status' => ['case_status'],
+                ];
+                foreach ($fieldSource as $field => $cols) {
+                    if (! $filled(...$cols)) {
+                        unset($payload[$field]);
+                    }
+                }
+                // other columns of the file are merged into the ones saved before
+                $payload['import_data'] = $extra ? array_merge((array) $saved->import_data, $extra) : $saved->import_data;
+            }
 
             // Team Leader / Product Manager named in the file: they see the case even if the FOS has no FOS Mapping
             foreach (['team_leader_id' => 'tl_emp_id', 'product_manager_id' => 'pm_emp_id'] as $field => $col) {
@@ -638,6 +658,7 @@ class AllocationImportController extends Controller implements HasMiddleware
                 $case = $cid ? CollectionCase::find($cid) : null;
                 if ($case) {
                     $case->update($payload);          // no query when nothing changed
+                    $case->refreshResolution();       // new Total Due / Mad Amt / Rollback Amt can change the status
                 } else {
                     $case = CollectionCase::create($payload + ['case_no' => $loanNo, 'status' => 'unpaid', 'created_by' => $user->id]);
                 }

@@ -15,7 +15,10 @@
     $trNo = old('cheque_no', $receipt->cheque_no ?: $receipt->reference_no);
     $trDate = old('cheque_date', $receipt->cheque_date ? strtoupper($receipt->cheque_date->format('d-M-Y')) : '');
     $bucket = old('approved_bucket', $receipt->approved_bucket ?: $case?->bucket);
-    $caseStatus = old('case_status', $case?->status);
+    // preselected: the current status; for a receipt still pending, the status it leads to once approved
+    $caseStatus = old('case_status') ?? ($case
+        ? ($open && (! $case->allocation_date || $receipt->collected_on >= $case->allocation_date) ? $case->resolutionStatus((float) $receipt->amount) : $case->status)
+        : null);
     $approvedBy = old('approved_by_name', $receipt->approved_by_name ?: ($open ? auth()->user()->name : $receipt->verifier?->name));
 @endphp
 <div class="container-fluid">
@@ -95,7 +98,9 @@
                 <div class="col-md-3">
                     <label class="form-label small text-muted" for="case_status">Case Status</label>
                     <select id="case_status" name="case_status" class="form-select">
-                        @foreach(\App\Models\CollectionCase::STATUSES as $k => $label)<option value="{{ $k }}" @selected($caseStatus === $k)>{{ $label }}</option>@endforeach
+                        @foreach(\App\Models\CollectionCase::STATUSES as $key => $label)
+                            <option value="{{ $key }}" @selected($caseStatus === $key)>{{ $label }}</option>
+                        @endforeach
                     </select>
                 </div>
                 <div class="col-md-8">

@@ -17,13 +17,15 @@ class DatabaseSeeder extends Seeder
 
         // Super Admin account (full access). Set SUPER_ADMIN_* in .env to override.
         $admin = User::firstOrCreate(
-            ['email' => env('SUPER_ADMIN_EMAIL', 'admin@example.com')],
+            ['email' => env('SUPER_ADMIN_EMAIL', 'admin@collectionpro.local')],
             [
                 'name' => 'Super Admin',
-                'password' => Hash::make(env('SUPER_ADMIN_PASSWORD', 'ChangeMe@123')),
+                'password' => Hash::make(env('SUPER_ADMIN_PASSWORD', 'Admin@123')),
             ]
         );
 
         $admin->syncRoles(['Super Admin']);
     }
 }
+//admin@example.com
+//'ChangeMe@123'

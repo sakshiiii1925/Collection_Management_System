@@ -170,8 +170,8 @@ class CollectionReceiptController extends Controller implements HasMiddleware
 
     /**
      * Approve one receipt. Manager and TCO (tele caller) approve the same receipt record, so an approval by either is
-     * visible to both. Records who approved. The case status is never changed automatically: it changes only when a
-     * "case status" (Stable / Rollback / Normal / Unpaid) is chosen at approval.
+     * visible to both. Records who approved. The case status follows the collections, unless a "case status"
+     * (Stable / Rollback / Normal / Flow) is chosen at approval.
      */
     private function approveReceipt(CollectionReceipt $receipt, CollectionCase $case, Request $request, array $data): void
     {
@@ -185,10 +185,19 @@ class CollectionReceiptController extends Controller implements HasMiddleware
                 'approved_by_name' => $name,
                 'approved_by_role' => $user->getRoleNames()->first(),
             ]);
-            if (! empty($data['case_status'])) {
-                $case->update(['status' => $data['case_status']]);
-            }
+            $this->applyChosenStatus($case, $data['case_status'] ?? null);
         });
+    }
+
+    /**
+     * The status picked in the "Case Status" dropdown when approving. Left on Auto it follows the collections
+     * (CollectionCase::resolutionStatus); a picked status is set after the receipt is saved, so it is not recomputed away.
+     */
+    private function applyChosenStatus(CollectionCase $case, ?string $status): void
+    {
+        if ($status && isset(CollectionCase::STATUSES[$status])) {
+            CollectionCase::find($case->id)?->update(['status' => $status]);
+        }
     }
 
     public function reject(Request $request, CollectionReceipt $receipt)
@@ -509,9 +518,7 @@ class CollectionReceiptController extends Controller implements HasMiddleware
             if ($approved) {
                 // keep the original approval date and approver account
                 $receipt->update(\Illuminate\Support\Arr::except($data, ['case_status']));
-                if (! empty($data['case_status'])) {
-                    $case->update(['status' => $data['case_status']]);
-                }
+                $this->applyChosenStatus($case, $data['case_status'] ?? null);
 
                 return;
             }

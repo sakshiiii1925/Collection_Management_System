@@ -96,18 +96,18 @@ class AllocationUploadTest extends TestCase
             ['Loan No' => '1010210000000004', 'Case Status' => 'NORMAL'],
             ['Loan No' => '1010210000000005', 'Case Status' => 'Rollback'],   // not capital
             ['Loan No' => '1010210000000006', 'Case Status' => 'ACTIVE'],     // not one of the four
-            ['Loan No' => '1010210000000007', 'Case Status' => ''],           // missing
+            ['Loan No' => '1010210000000007', 'Case Status' => ''],           // blank is allowed
             ['Loan No' => '1010210000000008', 'Allocation' => 'Allocated'],   // not capital
-            ['Loan No' => '1010210000000009', 'Allocation' => ''],            // missing
+            ['Loan No' => '1010210000000009', 'Allocation' => ''],            // blank is allowed
         ];
         $csv = implode("\t", AllocationImportController::COLUMNS) . "\n" . implode("\n", array_map(fn ($r) => $this->row($r), $rows)) . "\n";
         $this->post('/allocations/import/source', ['import_from' => 'file', 'file' => UploadedFile::fake()->createWithContent('a.csv', $csv)]);
         $this->post('/allocations/import');
 
-        $this->assertSame(['1010210000000001', '1010210000000002', '1010210000000003', '1010210000000004'], CollectionCase::orderBy('case_no')->pluck('case_no')->all());
-        $this->assertSame(['ROLLBACK', 'STABLE', 'FLOW', 'NORMAL'], CollectionCase::orderBy('case_no')->pluck('source_case_status')->all());
+        $this->assertSame(['1010210000000001', '1010210000000002', '1010210000000003', '1010210000000004', '1010210000000007', '1010210000000009'], CollectionCase::orderBy('case_no')->pluck('case_no')->all());
+        $this->assertSame(['ROLLBACK', 'STABLE', 'FLOW', 'NORMAL'], CollectionCase::orderBy('case_no')->limit(4)->pluck('source_case_status')->all());
         $result = session('alloc_import_result');
-        $this->assertSame(5, $result['stats']['skipped']);
+        $this->assertSame(3, $result['stats']['skipped']);
         $this->assertStringContainsString('must be one of ROLLBACK, STABLE, FLOW, NORMAL', $result['problems'][0]['msg']);
         $this->assertStringContainsString('must be ALLOCATED', collect($result['problems'])->pluck('msg')->implode(' '));
     }
@@ -158,7 +158,7 @@ class AllocationUploadTest extends TestCase
             ['Loan No' => '1010210000000012', 'Branch' => 'SATARA'],                                        // agency left blank
             ['Loan No' => '1010210000000013', 'Branch' => 'Satara'],                                        // not capitals
             ['Loan No' => '1010210000000014', 'Branch' => 'SATRA'],                                         // wrong spelling
-            ['Loan No' => '1010210000000015', 'Branch' => ''],                                              // missing
+            ['Loan No' => '1010210000000015', 'Branch' => ''],                                              // blank is allowed
             ['Loan No' => '1010210000000016', 'Branch' => 'SATARA', 'Agency Name' => 'Om Consultant'],      // not capitals
             ['Loan No' => '1010210000000017', 'Branch' => 'SATARA', 'Agency Name' => 'OM CONSULTANTS'],     // wrong spelling
         ];
@@ -166,9 +166,52 @@ class AllocationUploadTest extends TestCase
         $this->post('/allocations/import/source', ['import_from' => 'file', 'file' => UploadedFile::fake()->createWithContent('a.csv', $csv)]);
         $this->post('/allocations/import');
 
-        $this->assertSame(['1010210000000011', '1010210000000012'], CollectionCase::orderBy('case_no')->pluck('case_no')->all());
-        $this->assertSame(5, session('alloc_import_result')['stats']['skipped']);
+        $this->assertSame(['1010210000000011', '1010210000000012', '1010210000000015'], CollectionCase::orderBy('case_no')->pluck('case_no')->all());
+        $this->assertSame(4, session('alloc_import_result')['stats']['skipped']);
         $this->assertStringContainsString('Branch "Satara" must be one of', collect(session('alloc_import_result')['problems'])->pluck('msg')->implode(' '));
+    }
+
+    public function test_reupload_with_loan_no_and_changed_columns_only_updates_those(): void
+    {
+        $this->setUpData();
+        $post = function (string $csv) {
+            $this->post('/allocations/import/source', ['import_from' => 'file', 'file' => UploadedFile::fake()->createWithContent('a.csv', $csv)])->assertSessionHasNoErrors();
+            $this->post('/allocations/import/mapping', ['mapping' => session('alloc_import.mapping')]);
+            $check = $this->get('/allocations/import/validate')->assertOk()->viewData('result');
+            $this->post('/allocations/import');
+
+            return $check;
+        };
+        $full = implode("\t", AllocationImportController::COLUMNS) . "\n" . $this->row(['Loan No' => '1010210000000031', 'Finance' => 'HDFC', 'Product' => 'TW', 'Mobile No1' => '9876543210', 'Case Status' => 'ROLLBACK']) . "\n";
+        $post($full);
+        $before = CollectionCase::where('case_no', '1010210000000031')->first();
+        $this->assertSame('HDFC', $before->finance_name);
+        $allocations = CaseAllocation::count();
+
+        // only Loan No and two changed columns
+        $r = $post("Loan No\tPos\tCase Status\n1010210000000031\t45000\tSTABLE\n");
+        $this->assertSame([0, 1], [$r['stats']['created'], $r['stats']['updated']]);
+        $this->assertSame('Update', $r['preview'][0]['action']);
+
+        $after = CollectionCase::where('case_no', '1010210000000031')->first();
+        $this->assertEquals(45000, $after->pos_amount);
+        $this->assertSame('STABLE', $after->source_case_status);
+        $this->assertSame(['HDFC', 'TW', '9876543210', $before->customer_name, $before->branch_id], [$after->finance_name, $after->product, $after->mobile, $after->customer_name, $after->branch_id]);
+        $this->assertSame($allocations, CaseAllocation::count());
+        $this->assertSame(1, CollectionCase::where('case_no', '1010210000000031')->count());
+    }
+
+    public function test_only_loan_no_is_required(): void
+    {
+        $this->setUpData();
+        $csv = "Loan No\n1010210000000021\n\n";
+        $this->post('/allocations/import/source', ['import_from' => 'file', 'file' => UploadedFile::fake()->createWithContent('a.csv', $csv)])->assertSessionHasNoErrors();
+        $this->post('/allocations/import/mapping', ['mapping' => session('alloc_import.mapping')])->assertSessionHasNoErrors()->assertRedirect('/allocations/import/validate');
+        $this->post('/allocations/import');
+
+        $case = CollectionCase::where('case_no', '1010210000000021')->first();
+        $this->assertNotNull($case);
+        $this->assertSame('', $case->customer_name);
     }
 
     public function test_upload_in_bank_format(): void

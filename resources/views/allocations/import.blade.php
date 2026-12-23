@@ -22,7 +22,7 @@
 <div class="container-fluid">
     <div class="mb-3">
         <h4 class="fw-bold mb-1">Allocation Data Upload</h4>
-        <p class="text-muted mb-0">Load the finance company's allocation data. Each row becomes a case and is allocated to the FOS / TCO named in it. Everything is in CAPITAL letters: <strong>Case Status</strong> must be ROLLBACK, STABLE, FLOW or NORMAL and <strong>Allocation</strong> must be ALLOCATED, <strong>Branch</strong> and <strong>Agency Name</strong> must be in capital letters, spelled exactly as in Agency &amp; Branch. Otherwise the row is not uploaded.</p>
+        <p class="text-muted mb-0">Load the finance company's allocation data. Each row becomes a case and is allocated to the FOS / TCO named in it. To update loans already loaded, upload <strong>Loan No</strong> with just the columns that changed: they show as <em>Update</em> and the other columns keep their saved values. Only <strong>Loan No</strong> is required. Everything else may be left blank, but what is filled in must be in CAPITAL letters: <strong>Case Status</strong> must be ROLLBACK, STABLE, FLOW or NORMAL and <strong>Allocation</strong> must be ALLOCATED, <strong>Branch</strong> and <strong>Agency Name</strong> must be in capital letters, spelled exactly as in Agency &amp; Branch. Otherwise the row is not uploaded.</p>
     </div>
 
     <ol class="dl-steps">

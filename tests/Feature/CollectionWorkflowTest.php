@@ -175,12 +175,12 @@ class CollectionWorkflowTest extends TestCase
             'case_id' => $case->id, 'amount' => 6000, 'mode' => 'cash', 'collected_on' => today()->toDateString(),
         ]);
         $this->actingAs($m)->post(route('collections.verify', CollectionReceipt::latest('id')->first()));
-        $this->assertSame('unpaid', $case->fresh()->status);
+        $this->assertSame('normal', $case->fresh()->status); // 10000 collected = the whole Total Due
 
         // a fully paid case takes no more money (balance is 0), and verified receipts can't be deleted
         $this->actingAs($m)->post(route('collections.store'), [
             'case_id' => $case->id, 'amount' => 1, 'mode' => 'cash', 'collected_on' => today()->toDateString(),
-        ])->assertSessionHasErrors('amount');
+        ])->assertSessionHasErrors(); // the case is NORMAL now, so it is closed for more collections
         $this->actingAs($m)->delete(route('collections.destroy', $r1))->assertSessionHasErrors('receipt');
         $this->assertSame(2, CollectionReceipt::count());
 

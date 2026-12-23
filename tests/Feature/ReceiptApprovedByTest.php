@@ -44,27 +44,24 @@ class ReceiptApprovedByTest extends TestCase
         $this->assertSame('Manager', $r2->fresh()->approved_by_role);
     }
 
-    public function test_case_status_can_be_set_on_approval_and_bulk_approval(): void
+    public function test_case_status_chosen_on_approval_is_set_and_auto_follows_the_collections(): void
     {
         $this->seed([PermissionSeeder::class, RolePermissionSeeder::class]);
         $admin = User::factory()->create();
         $admin->assignRole('Super Admin');
 
         $r = $this->receipt(400);
-        $this->actingAs($admin)->post(route('collections.verify', $r), ['case_status' => 'unpaid'])->assertSessionHasNoErrors();
-        $this->assertSame('unpaid', $r->case->fresh()->status);
+        $this->actingAs($admin)->post(route('collections.verify', $r), ['case_status' => 'rollback'])->assertSessionHasNoErrors();
+        $this->assertSame('rollback', $r->case->fresh()->status); // a status chosen at approval is set (400 of 1000 alone would stay Flow)
 
         $b = $this->receipt(300);
         $this->actingAs($admin)->post(route('collections.bulk-verify'), ['action' => 'approve', 'receipt_ids' => [$b->id], 'approved_by_name' => 'Team Lead', 'case_status' => 'rollback'])->assertSessionHasNoErrors();
         $this->assertSame('Team Lead', $b->fresh()->approved_by_name);
-        $this->assertSame('rollback', $b->case->fresh()->status);
+        $this->assertSame('rollback', $b->case->fresh()->status); // bulk approval takes the chosen status too
 
-        $full = $this->receipt(1000); // no automatic status: stays Unpaid unless chosen
-        $this->actingAs($admin)->post(route('collections.verify', $full))->assertSessionHasNoErrors();
-        $this->assertSame('unpaid', $full->case->fresh()->status);
-        $full2 = $this->receipt(1000);
-        $this->actingAs($admin)->post(route('collections.verify', $full2), ['case_status' => 'rollback'])->assertSessionHasNoErrors();
-        $this->assertSame('rollback', $full2->case->fresh()->status);
+        $full = $this->receipt(1000); // the whole Total Due is collected: with no status chosen (Auto) the collections decide
+        $this->actingAs($admin)->post(route('collections.verify', $full), ['case_status' => ''])->assertSessionHasNoErrors();
+        $this->assertSame('normal', $full->case->fresh()->status);
 
         $bad = $this->receipt();
         $this->actingAs($admin)->post(route('collections.verify', $bad), ['case_status' => 'nonsense'])->assertSessionHasErrors('case_status');
@@ -86,9 +83,12 @@ class ReceiptApprovedByTest extends TestCase
         $admin = User::factory()->create();
         $admin->assignRole('Super Admin');
 
-        foreach (['stable', 'rollback', 'normal', 'unpaid'] as $st) {
+        // 100 collected against: a Mad Amt of 100 = stable, a Rollback Amt of 100 = rollback, a Total Due of 100 = normal, nothing = flow
+        $setups = ['stable' => ['mad_amount' => 100], 'rollback' => ['import_data' => ['Rollback Amt' => 100]], 'normal' => ['outstanding_amount' => 100], 'unpaid' => []];
+        foreach ($setups as $st => $setup) {
             $r = $this->receipt(100);
-            $this->actingAs($admin)->post(route('collections.verify', $r), ['case_status' => $st, 'approved_by_name' => 'Anil'])->assertSessionHasNoErrors();
+            $r->case->update($setup);
+            $this->actingAs($admin)->post(route('collections.verify', $r), ['approved_by_name' => 'Anil'])->assertSessionHasNoErrors();
             $this->assertSame($st, $r->case->fresh()->status);
         }
 

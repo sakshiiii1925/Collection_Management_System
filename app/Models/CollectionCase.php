@@ -191,6 +191,40 @@ class CollectionCase extends Model
         return (float) $this->receipts()->where('status', 'verified')->sum('amount');
     }
 
+    /**
+     * Resolution status from the allocation and the collections linked to it: the verified receipts received since the
+     * allocation date, against the amounts of the allocation file.
+     *   paid >= Total Due Amount  -> NORMAL     paid >= Rollback Amt -> ROLLBACK
+     *   paid >= Mad Amt           -> STABLE     otherwise            -> FLOW (stored as "unpaid")
+     * $alsoPaid adds an amount not yet verified, to show the status a pending receipt will lead to.
+     */
+    public function resolutionStatus(float $alsoPaid = 0): string
+    {
+        $paid = $alsoPaid + (float) $this->receipts()->where('status', 'verified')
+            ->when($this->allocation_date, fn ($q) => $q->whereDate('collected_on', '>=', $this->allocation_date))
+            ->sum('amount');
+        $amount = fn ($v) => (float) preg_replace('/[^0-9.]/', '', (string) $v);
+        $due = (float) $this->outstanding_amount;
+        $rollback = $amount($this->extra('Rollback Amt'));
+        $mad = (float) $this->mad_amount ?: $amount($this->extra('Mad Amt'));
+
+        return match (true) {
+            $due > 0 && $paid >= $due => 'normal',
+            $rollback > 0 && $paid >= $rollback => 'rollback',
+            $mad > 0 && $paid >= $mad => 'stable',
+            default => 'unpaid',
+        };
+    }
+
+    /** Sets the status from the collections (see resolutionStatus); the reports follow it. */
+    public function refreshResolution(): void
+    {
+        $status = $this->resolutionStatus();
+        if ($status !== $this->status) {
+            $this->update(['status' => $status]);
+        }
+    }
+
     public function balance(): float
     {
         return max(0, (float) $this->outstanding_amount - $this->verifiedCollected());

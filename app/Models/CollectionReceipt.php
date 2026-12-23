@@ -43,6 +43,14 @@ class CollectionReceipt extends Model
         ];
     }
 
+    protected static function booted(): void
+    {
+        // a collection against an allocated loan decides its resolution status (Flow / Stable / Rollback / Normal)
+        $refresh = fn (self $r) => CollectionCase::find($r->case_id)?->refreshResolution();
+        static::saved($refresh);
+        static::deleted($refresh);
+    }
+
     public function case(): BelongsTo
     {
         return $this->belongsTo(CollectionCase::class, 'case_id');
