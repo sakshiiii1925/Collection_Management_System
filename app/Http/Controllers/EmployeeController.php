@@ -8,6 +8,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
+use App\Support\TableExport;
 
 class EmployeeController extends Controller implements HasMiddleware
 {
@@ -27,45 +28,70 @@ class EmployeeController extends Controller implements HasMiddleware
     /**
      * Display employee listing.
      */
-    public function index(Request $request)
-    {
-        $query = Employee::query()
-            ->with(['addresses', 'officeDetails', 'user.roles']);
+   /**
+ * Display employee listing and export employee records.
+ */
+public function index(Request $request)
+{
+    $query = Employee::query()
+        ->with(['addresses', 'officeDetails', 'user.roles']);
 
-        // Employee search
-        if ($request->filled('search')) {
-            $search = $request->search;
+    // Employee search
+    if ($request->filled('search')) {
+        $search = $request->search;
 
-            $query->where(function ($q) use ($search) {
-                $q->where('employee_id', 'like', "%{$search}%")
-                    ->orWhere('name_as_per_aadhaar', 'like', "%{$search}%")
-                    ->orWhere('primary_mobile', 'like', "%{$search}%");
-            });
-        }
-
-        // Employee status filter
-        if ($request->filled('status')) {
-            $query->where('employee_status', $request->status);
-        }
-
-        if (\App\Support\TableExport::wants($request)) {
-            return \App\Support\TableExport::send($request, 'Employees',
-                ['Employee ID', 'Employee Name', 'Mobile', 'Area', 'Designation', 'Joining Date', 'Status', 'Login Role'],
-                $query->reorder()->orderBy('employees.id'),
-                fn ($e) => [
-                    $e->employee_id, $e->name_as_per_aadhaar, $e->primary_mobile, $e->officeDetails?->area_name,
-                    $e->designation, $e->date_of_joining ? \Carbon\Carbon::parse($e->date_of_joining)->format('Y-m-d') : null,
-                    $e->employee_status, $e->user?->roles?->pluck('name')->implode(', '),
-                ]);
-        }
-
-        $employees = $query
-            ->latest()
-            ->paginate(15)
-            ->withQueryString();
-
-        return view('employees.index', compact('employees'));
+        $query->where(function ($q) use ($search) {
+            $q->where('employee_id', 'like', "%{$search}%")
+                ->orWhere('name_as_per_aadhaar', 'like', "%{$search}%")
+                ->orWhere('primary_mobile', 'like', "%{$search}%");
+        });
     }
+
+    // Employee status filter
+    if ($request->filled('status')) {
+        $query->where('employee_status', $request->status);
+    }
+
+    // Excel, CSV and PDF download
+    if (TableExport::wants($request)) {
+        return TableExport::send(
+            $request,
+            'Employees',
+            [
+                'Employee ID',
+                'Employee Name',
+                'Mobile',
+                'Area',
+                'Designation',
+                'Joining Date',
+                'Status',
+                'Login Role',
+            ],
+            $query->reorder()->orderBy('employees.id'),
+            fn ($e) => [
+                $e->employee_id,
+                $e->name_as_per_aadhaar,
+                $e->primary_mobile,
+                $e->officeDetails?->area_name,
+                $e->designation,
+                $e->date_of_joining
+                    ? \Carbon\Carbon::parse($e->date_of_joining)->format('Y-m-d')
+                    : null,
+                $e->employee_status,
+                $e->user?->roles?->pluck('name')->implode(', '),
+            ]
+        );
+    }
+
+    // Normal employee listing
+    $employees = $query
+        ->latest()
+        ->paginate(15)
+        ->withQueryString();
+
+    return view('employees.index', compact('employees'));
+}
+            
 
     /**
      * Show employee creation form.

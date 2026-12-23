@@ -25,9 +25,31 @@
     @include('partials.flash')
 
     <div class="row g-3 mb-3">
-        <div class="col-md-4"><div class="content-card"><p class="text-muted mb-1">Verified</p><h4 class="fw-bold text-success mb-0">₹{{ number_format($totals['verified'], 2) }}</h4></div></div>
-        <div class="col-md-4"><div class="content-card"><p class="text-muted mb-1">Awaiting verification</p><h4 class="fw-bold text-warning mb-0">₹{{ number_format($totals['pending'], 2) }}</h4><small class="text-muted">{{ $totals['pending_count'] }} receipt(s)</small></div></div>
+
+    {{-- Verified Card --}}
+    <div class="col-md-4">
+        <div class="content-card h-100" style="min-height: 115px;">
+            <p class="text-muted mb-2">Verified</p>
+            <h4 class="text-success mb-0">
+                ₹{{ number_format($totals['verified'], 2) }}
+            </h4>
+        </div>
     </div>
+
+    {{-- Awaiting Verification Card --}}
+    <div class="col-md-4">
+        <div class="content-card h-100" style="min-height: 115px;">
+            <p class="text-muted mb-2">Awaiting verification</p>
+            <h4 class="text-danger mb-0">
+                ₹{{ number_format($totals['pending'], 2) }}
+            </h4>
+            <small class="text-muted mt-1">
+                {{ $totals['pending_count'] }} receipt(s)
+            </small>
+        </div>
+    </div>
+
+</div>
 
     <div class="card border-0 shadow-sm mb-3">
         <div class="card-body">

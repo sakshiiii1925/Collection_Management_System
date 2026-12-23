@@ -157,8 +157,15 @@
                 <div class="menu-sub">
                     <a href="{{ route('collections.index') }}" class="{{ request()->routeIs('collections.index', 'collections.create', 'collections.pending', 'collections.approved') ? 'active' : '' }}">Collection</a>
                     @can('collections.verify')
-                    <a href="{{ route('collections.approval') }}" class="{{ request()->routeIs('collections.approval') ? 'active' : '' }}">Collection Approval</a>
+                    <a href="{{ route('collections.approval') }}" class="{{ request()->routeIs('collections.approval') ? 'active' : '' }}">Collection Approval List</a>
                     @endcan
+                      {{-- Pending for Approval --}}
+    @can('collections.view')
+    <a href="{{ route('collections.pending') }}"
+       class="{{ request()->routeIs('collections.pending') ? 'active' : '' }}">
+        Approval Pending List
+    </a>
+    @endcan
                     @if($pmVisitOnly)
                     <a href="{{ route('fos.product-collection') }}" class="{{ request()->routeIs('fos.product-collection') ? 'active' : '' }}">Product-wise Collection</a>
                     @else
