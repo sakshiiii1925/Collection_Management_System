@@ -18,32 +18,57 @@
 {{-- STATISTICS + COLLECTION KPIs (live data): one grid, four cards to a row --}}
 <div class="row g-3 mb-4">
     @php
-        $inr = fn ($v) => '₹' . number_format($v, 0);
-        $kpis = [
-            ['Total Employees', $totalEmployees, $activeEmployees . ' active · ' . $inactiveEmployees . ' inactive', 'bi-people', 'blue', null],
-            ['Agencies / Branches', $agencyCount . ' / ' . $branchCount, 'Registered in the system', 'bi-diagram-3', 'green', null],
-            ['Active Cases', $activeCases, $unallocatedCases . ' unallocated · ' . $totalCases . ' total', 'bi-briefcase', 'blue', auth()->user()->can('allocations.view') ? route('allocations.index', ['allocation' => 'all']) : null],
-            ['Total Due Amount', $inr($totalOutstanding), 'On active cases', 'bi-exclamation-circle', 'orange', null],
-            ['Collected This Month', $inr($monthCollected), 'Today ' . $inr($todayCollected) . ' · ' . $collectionEfficiency . '% recovered', 'bi-cash-stack', 'green', auth()->user()->can('collections.view') ? route('collections.index') : null],
-            ['Follow-ups Today', $followUpsToday, $followUpsOverdue . ' overdue', 'bi-telephone-outbound', 'blue', auth()->user()->can('followups.view') ? route('follow-ups.index', ['tab' => $followUpsOverdue ? 'overdue' : 'today']) : null],
-            ['Allocated Cases', $allocatedCases, 'With an FOS / TCO', 'bi-folder2-open', 'teal', auth()->user()->can('allocations.view') ? route('allocations.index', ['allocation' => 'allocated']) : null],
-            ['Needs Allocation', $unallocatedCases, 'Active cases with no owner', 'bi-person-exclamation', 'orange', auth()->user()->can('allocations.view') ? route('allocations.index') : null],
-        ];
-    @endphp
-    @foreach($kpis as [$label, $value, $note, $icon, $color, $link])
-        <div class="col-lg-3 col-md-6">
-            <div class="content-card h-100">
-                <div class="d-flex justify-content-between">
-                    <div>
-                        <p class="text-muted mb-2">{{ $label }}</p>
-                        <h3 class="fw-bold mb-1">@if($link)<a href="{{ $link }}" class="text-decoration-none text-reset">{{ $value }}</a>@else{{ $value }}@endif</h3>
-                        <small class="text-muted">{{ $note }}</small>
-                    </div>
-                    <div class="stat-icon {{ $color }}"><i class="bi {{ $icon }}"></i></div>
+    $inr = fn ($v) => '₹' . number_format($v, 0);
+
+    $kpis = [
+        ['Total Employees', $totalEmployees, $activeEmployees . ' active · ' . $inactiveEmployees . ' inactive', 'bi-people-fill', 'blue', null],
+
+        ['Agencies / Branches', $agencyCount . ' / ' . $branchCount, 'Registered in the system', 'bi-building', 'green', null],
+
+        ['Active Cases', $activeCases, $unallocatedCases . ' unallocated · ' . $totalCases . ' total', 'bi-clipboard-check', 'blue', auth()->user()->can('allocations.view') ? route('allocations.index', ['allocation' => 'all']) : null],
+
+        ['Total Due Amount', $inr($totalOutstanding), 'On active cases', 'bi-wallet2', 'orange', null],
+
+        ['Collected This Month', $inr($monthCollected), 'Today ' . $inr($todayCollected) . ' · ' . $collectionEfficiency . '% recovered', 'bi-cash-coin', 'green', auth()->user()->can('collections.view') ? route('collections.index') : null],
+
+        ['Follow-ups Today', $followUpsToday, $followUpsOverdue . ' overdue', 'bi-telephone-forward', 'blue', auth()->user()->can('followups.view') ? route('follow-ups.index', ['tab' => $followUpsOverdue ? 'overdue' : 'today']) : null],
+
+        ['Allocated Cases', $allocatedCases, 'With an FOS / TCO', 'bi-folder-check', 'teal', auth()->user()->can('allocations.view') ? route('allocations.index', ['allocation' => 'allocated']) : null],
+
+        ['Needs Allocation', $unallocatedCases, 'Active cases with no owner', 'bi-person-exclamation', 'orange', auth()->user()->can('allocations.view') ? route('allocations.index') : null],
+    ];
+@endphp
+   @foreach($kpis as [$label, $value, $note, $icon, $color, $link])
+
+    <div class="col-lg-3 col-md-6">
+        <div class="content-card h-100">
+            <div class="d-flex justify-content-between align-items-start gap-2">
+
+                <div class="flex-grow-1">
+                    <p class="text-muted mb-2">{{ $label }}</p>
+
+              <p class="mb-2 fs-4 fw-semibold" style="color: #198754;">
+                        @if($link)
+                            <a href="{{ $link }}" class="text-decoration-none text-reset">
+                                {{ $value }}
+                            </a>
+                        @else
+                            {{ $value }}
+                        @endif
+                    </p>
+
+                    <small class="text-muted">{{ $note }}</small>
                 </div>
+
+                <div class="stat-icon {{ $color }}">
+                    <i class="bi {{ $icon }}"></i>
+                </div>
+
             </div>
         </div>
-    @endforeach
+    </div>
+
+@endforeach
 </div>
 
 <div class="row g-3 mb-4">
