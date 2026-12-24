@@ -42,5 +42,23 @@ class FosMappingListTest extends TestCase
         $this->get('/fos-mapping?manager_name=Meena M')->assertOk()->assertSee('Fos One')->assertDontSee('Fos Two');
         $this->get('/fos-mapping?product=HDFC')->assertOk()->assertSee('Fos One')->assertDontSee('Fos Two');
         $this->get('/fos-mapping?search=Two')->assertOk()->assertSee('Fos Two')->assertDontSee('Fos One');
+
+        // the search looks at every column shown (branch, manager, product ...)
+        $this->get('/fos-mapping?search=satara')->assertOk()->assertSee('Fos Two')->assertDontSee('Fos One');
+        $this->get('/fos-mapping?search=Rekha')->assertOk()->assertSee('Fos One')->assertDontSee('Fos Two');
+        $this->get('/fos-mapping?search=nothing-like-this')->assertOk()->assertSee('No mapping matches your search.');
+
+        // downloads: Excel, CSV and PDF hold the rows as shown, with the search applied
+        $csv = $this->get('/fos-mapping?download=csv&search=Two')->assertOk()->streamedContent();
+        $this->assertStringContainsString('Fos Two', $csv);
+        $this->assertStringNotContainsString('Fos One', $csv);
+        $this->assertStringNotContainsString('Fos Unmapped', $csv);
+        $this->assertStringContainsString('Telecaller (TCO)', $csv);
+        $this->assertNotNull($this->get('/fos-mapping?download=xlsx')->assertOk()->baseResponse->getFile());
+        $pdf = $this->get('/fos-mapping?download=pdf&search=Two')->assertOk()->assertHeader('Content-Type', 'application/pdf')->getContent();
+        $this->assertStringStartsWith('%PDF-1.4', $pdf);
+        $this->assertStringContainsString('Fos Two', $pdf);
+        $this->assertStringNotContainsString('Fos One', $pdf);
+        $this->assertStringEndsWith('%%EOF', $pdf);
     }
 }

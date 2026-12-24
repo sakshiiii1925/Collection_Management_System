@@ -106,9 +106,7 @@
                 </a>
                 @if(request()->routeIs('allocations.*', 'cases.*'))
                 <div class="menu-sub">
-                    <a href="{{ route('allocations.list') }}" class="{{ request()->routeIs('allocations.list', 'allocations.index', 'cases.*') ? 'active' : '' }}">Allocation List</a>
                     <a href="{{ route('allocations.report') }}" class="{{ request()->routeIs('allocations.report*') ? 'active' : '' }}">Allocation Report (IR)</a>
-                    <a href="{{ route('allocations.monthly') }}" class="{{ request()->routeIs('allocations.monthly*') ? 'active' : '' }}">Monthly Allocation</a>
                     <a href="{{ route('allocations.download') }}" class="{{ request()->routeIs('allocations.download*') ? 'active' : '' }}">Allocation Download</a>
                     @canany(['allocations.import', 'allocations.assign'])
                     <a href="{{ route('allocations.import') }}" class="{{ request()->routeIs('allocations.import*') ? 'active' : '' }}">Allocation Data Upload</a>
@@ -157,15 +155,8 @@
                 <div class="menu-sub">
                     <a href="{{ route('collections.index') }}" class="{{ request()->routeIs('collections.index', 'collections.create', 'collections.pending', 'collections.approved') ? 'active' : '' }}">Collection</a>
                     @can('collections.verify')
-                    <a href="{{ route('collections.approval') }}" class="{{ request()->routeIs('collections.approval') ? 'active' : '' }}">Collection Approval List</a>
+                    <a href="{{ route('collections.approval') }}" class="{{ request()->routeIs('collections.approval') ? 'active' : '' }}">Collection Approval</a>
                     @endcan
-                      {{-- Pending for Approval --}}
-    @can('collections.view')
-    <a href="{{ route('collections.pending') }}"
-       class="{{ request()->routeIs('collections.pending') ? 'active' : '' }}">
-        Approval Pending List
-    </a>
-    @endcan
                     @if($pmVisitOnly)
                     <a href="{{ route('fos.product-collection') }}" class="{{ request()->routeIs('fos.product-collection') ? 'active' : '' }}">Product-wise Collection</a>
                     @else

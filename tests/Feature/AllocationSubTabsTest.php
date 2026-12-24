@@ -54,7 +54,7 @@ class AllocationSubTabsTest extends TestCase
     public function test_sidebar_shows_all_sub_tabs(): void
     {
         $this->get('/allocations/list')->assertOk()->assertSee('Allocation List')->assertSee('Allocation Report (IR)')
-            ->assertSee('Monthly Allocation')->assertSee('TCO Reallocation')->assertSee('Allocation Delete');
+            ->assertDontSee('Monthly Allocation')->assertSee('TCO Reallocation')->assertSee('Allocation Delete');
     }
 
     public function test_allocation_list_filters(): void

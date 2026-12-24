@@ -12,12 +12,6 @@
     <div class="card border-0 shadow-sm mb-3">
         <div class="card-body">
             <form method="GET" action="{{ route('allocations.list') }}" class="row g-2 align-items-end">
-                <div class="col-md-2"><label class="form-label small mb-0">Mapping</label>
-                    <select name="mapping" class="form-select">
-                        @foreach(['allocated' => 'Allocated', 'unallocated' => 'Without mapping (no FOS & TCO)', 'no_fos' => 'Without FOS', 'no_tco' => 'Without TCO', 'all' => 'All active cases'] as $k => $l)
-                            <option value="{{ $k }}" @selected(request('mapping', 'allocated') === $k)>{{ $l }}</option>
-                        @endforeach
-                    </select></div>
                 <div class="col-md-2"><label class="form-label small mb-0">Finance</label>
                     <select name="finance_name" class="form-select"><option value="">All</option>
                         @foreach($finances as $o)<option value="{{ $o }}" @selected(request('finance_name') === $o)>{{ $o }}</option>@endforeach</select></div>

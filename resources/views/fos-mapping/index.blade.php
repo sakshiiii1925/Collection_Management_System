@@ -49,353 +49,46 @@
         </div>
     </div>
     @endcan
-<style>
-    #fosMappingTable th {
-        white-space: nowrap;
-    }
 
-    .excel-filter-menu {
-        position: absolute;
-        top: 100%;
-        left: 0;
-        z-index: 1055;
-        width: 250px;
-        padding: 12px;
-        background: #fff;
-        border: 1px solid #dee2e6;
-        border-radius: 6px;
-        color: #333;
-        font-weight: normal;
-        white-space: normal;
-    }
+    <div class="card border-0 shadow-sm mb-3"><div class="card-body py-2">
+        <form method="GET" action="{{ route('fos-mapping.index') }}" class="d-flex flex-wrap gap-2 align-items-center">
+            <div class="input-group" style="max-width:420px">
+                <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+                <input type="text" name="search" value="{{ request('search') }}" class="form-control" placeholder="Search FOS, ID, branch, finance, product, manager, TL, PM, TCO" autocomplete="off">
+                <button class="btn btn-primary">Search</button>
+            </div>
+            @if(request()->filled('search'))<a href="{{ route('fos-mapping.index') }}" class="btn btn-light border">Clear</a>@endif
+            <span class="ms-auto">@include('partials.download-button', ['url' => route('fos-mapping.index'), 'pdf' => true, 'size' => 'btn-sm'])</span>
+        </form>
+    </div></div>
 
-    .excel-filter-menu .filter-options {
-        max-height: 180px;
-        overflow-y: auto;
-    }
-
-    .excel-filter-menu .form-check {
-        font-size: 13px;
-        text-align: left;
-    }
-
-    .excel-filter-btn:hover,
-    .excel-filter-btn.active {
-        color: #198754 !important;
-    }
-    .filter-option-item {
-    padding: 7px 9px;
-    font-size: 13px;
-    cursor: pointer;
-    border-radius: 4px;
-}
-
-.filter-option-item:hover {
-    background-color: #f1f3f5;
-}
-
-.filter-option-item.selected {
-    background-color: #e8f3ec;
-    color: #198754;
-    font-weight: 600;
-}
-.filter-option-item {
-    padding: 7px 9px;
-    font-size: 13px;
-    cursor: pointer;
-    border-radius: 4px;
-}
-
-.filter-option-item:hover {
-    background-color: #f1f3f5;
-}
-
-.filter-option-item.selected {
-    background-color: #e8f3ec;
-    color: #198754;
-    font-weight: 600;
-}
-</style>
-<div class="card border-0 shadow-sm">
-    <div class="table-responsive">
-        <table class="table align-middle mb-0" id="fosMappingTable">
-            <thead>
-                <tr>
-                    @foreach(['FOS', 'Branch', 'Finance', 'Product', 'Manager', 'Team Leader', 'Product Manager', 'Telecaller (TCO)'] as $index => $heading)
-                        <th class="position-relative">
-                            <div class="d-flex align-items-center justify-content-between gap-2">
-                                <span>{{ $heading }}</span>
-
-                                <button type="button"
-                                        class="btn btn-sm p-0 border-0 text-secondary excel-filter-btn"
-                                        data-column="{{ $index }}"
-                                        title="Filter {{ $heading }}">
-                                    <i class="bi bi-funnel"></i>
-                                </button>
-                            </div>
-
-                            <div class="excel-filter-menu shadow"
-                                 data-menu="{{ $index }}"
-                                 style="display:none;">
-
-                                <input type="text"
-                                       class="form-control form-control-sm mb-2 filter-search"
-                                       placeholder="Search...">
-
-                                <div class="border-bottom pb-2 mb-2">
-    <button type="button"
-            class="btn btn-sm btn-link p-0 text-decoration-none select-all-filter">
-        Select All
-    </button>
-</div>
-
-                                <div class="filter-options"></div>
-
-                                <div class="d-flex justify-content-between gap-2 mt-3">
-                                    <button type="button"
-                                            class="btn btn-sm btn-light border clear-filter">
-                                        Clear
-                                    </button>
-                                </div>
-                            </div>
-                        </th>
-                    @endforeach
-                    <th></th>
-                </tr>
-            </thead>
-
+    <div class="card border-0 shadow-sm"><div class="table-responsive">
+        <table class="table align-middle mb-0">
+            <thead><tr>
+                <th>FOS</th><th>Branch</th><th>Finance</th><th>Product</th><th>Manager</th><th>Team Leader</th><th>Product Manager</th><th>Telecaller (TCO)</th><th></th>
+            </tr></thead>
             <tbody>
-                @foreach($fos as $row)
-                    @php
-                        $e = $row['e'];
-                        $pr = $row['product'];
-                        $o = $e->officeDetails;
-                    @endphp
-
-                    <tr>
-                        <td>
-                            <a href="{{ route('employees.show', $e) }}"
-                               class="text-decoration-none fw-semibold">
-                                {{ $e->name_as_per_aadhaar }}
-                            </a>
-                            <br>
-                            <small class="text-muted">{{ $e->employee_id }}</small>
-                        </td>
-
-                        <td>
-                            {{ $o?->branch_name ?: '-' }}
-                            <br>
-                            <small class="text-muted">{{ $o?->area_name }}</small>
-                        </td>
-
-                        <td>{{ $e->mappingFor($pr, 'finance_name') ?: '—' }}</td>
-
-                        <td>
-                            @if($pr)
-                                <span class="badge bg-light text-dark border">{{ $pr }}</span>
-                            @else
-                                -
-                            @endif
-                        </td>
-
-                        <td>{{ $e->mappingFor($pr, 'manager_name') ?: '—' }}</td>
-                        <td>{{ $e->mappingFor($pr, 'team_leader_name') ?: '—' }}</td>
-                        <td>{{ $e->mappingFor($pr, 'product_manager_name') ?: '—' }}</td>
-                        <td>{{ $e->mappingFor($pr, 'telecaller_name') ?: '—' }}</td>
-
-                        <td class="text-end">
-                            @can('employees.edit')
-                                <a href="{{ route('fos-mapping.edit', $e) }}"
-                                   class="btn btn-sm btn-primary"
-                                   title="Edit mapping">
-                                    <i class="bi bi-pencil-square me-1"></i>Edit
-                                </a>
-                            @endcan
-                        </td>
-                    </tr>
-                @endforeach
-
-                @if($fos->isEmpty())
-                    <tr>
-                        <td colspan="9" class="text-center text-muted py-5">
-                            No employee is mapped yet. Use Create Mapping to add one.
-                        </td>
-                    </tr>
-                @endif
+            @foreach($fos as $row)
+                @php $e = $row['e']; $pr = $row['product']; $o = $e->officeDetails; @endphp
+                <tr>
+                    <td><a href="{{ route('employees.show', $e) }}" class="text-decoration-none fw-semibold">{{ $e->name_as_per_aadhaar }}</a><br><small class="text-muted">{{ $e->employee_id }}</small></td>
+                    <td>{{ $o?->branch_name ?: '-' }}<br><small class="text-muted">{{ $o?->area_name }}</small></td>
+                    <td>{{ $e->mappingFor($pr, 'finance_name') ?: '—' }}</td>
+                    <td>@if($pr)<span class="badge bg-light text-dark border">{{ $pr }}</span>@else - @endif</td>
+                    <td>{{ $e->mappingFor($pr, 'manager_name') ?: '—' }}</td>
+                    <td>{{ $e->mappingFor($pr, 'team_leader_name') ?: '—' }}</td>
+                    <td>{{ $e->mappingFor($pr, 'product_manager_name') ?: '—' }}</td>
+                    <td>{{ $e->mappingFor($pr, 'telecaller_name') ?: '—' }}</td>
+                    <td class="text-end">@can('employees.edit')<a href="{{ route('fos-mapping.edit', $e) }}" class="btn btn-sm btn-primary" title="Edit mapping"><i class="bi bi-pencil-square me-1"></i>Edit</a>@endcan</td>
+                </tr>
+            @endforeach
+            @if($fos->isEmpty())
+                <tr><td colspan="9" class="text-center text-muted py-5">{{ request()->filled('search') ? 'No mapping matches your search.' : 'No employee is mapped yet. Use Create Mapping to add one.' }}</td></tr>
+            @endif
             </tbody>
         </table>
     </div>
-
-    @if($fos->hasPages())
-        <div class="card-footer bg-white">
-            {{ $fos->links() }}
-        </div>
-    @endif
+    @if($fos->hasPages())<div class="card-footer bg-white">{{ $fos->links() }}</div>@endif
+    </div>
 </div>
-              
-    
-
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-    const table = document.getElementById('fosMappingTable');
-
-    if (!table) return;
-
-    const headers = table.querySelectorAll('.excel-filter-btn');
-
-    const rows = Array.from(table.querySelectorAll('tbody tr'))
-        .filter(row => row.cells.length === 9);
-
-    const activeFilters = {};
-
-    headers.forEach(button => {
-        const column = Number(button.dataset.column);
-        const menu = table.querySelector(`[data-menu="${column}"]`);
-
-        const optionsBox = menu.querySelector('.filter-options');
-        const search = menu.querySelector('.filter-search');
-        const selectAll = menu.querySelector('.select-all-filter');
-
-        const values = [...new Set(rows.map(row =>
-            row.cells[column].innerText.replace(/\s+/g, ' ').trim()
-        ).filter(value => value && value !== '-' && value !== '—'))]
-            .sort((a, b) => a.localeCompare(b));
-
-        let selected = new Set(values);
-
-        function renderOptions(searchText = '') {
-    optionsBox.innerHTML = '';
-
-    const filtered = values.filter(value =>
-        value.toLowerCase().includes(searchText.toLowerCase())
-    );
-
-    filtered.forEach(value => {
-        const item = document.createElement('div');
-
-        item.className = 'filter-option-item';
-        item.textContent = value;
-
-        if (selected.has(value)) {
-            item.classList.add('selected');
-        }
-
-        item.addEventListener('click', function () {
-    if (selected.has(value)) {
-        selected.delete(value);
-    } else {
-        selected.add(value);
-    }
-
-    if (selected.size === values.length) {
-        delete activeFilters[column];
-    } else {
-        activeFilters[column] = new Set(selected);
-    }
-
-    applyFilters();
-    renderOptions(search.value);
-
-    button.classList.toggle('active', !!activeFilters[column]);
-});
-
-        optionsBox.appendChild(item);
-    });
-
-    updateSelectAll();
-}
-      
-       function updateSelectAll() {
-    selectAll.classList.toggle(
-        'fw-bold',
-        selected.size === values.length
-    );
-}
-
-selectAll.addEventListener('click', function () {
-    const visibleValues = values.filter(value =>
-        value.toLowerCase().includes(search.value.toLowerCase())
-    );
-
-    visibleValues.forEach(value => selected.add(value));
-
-    if (selected.size === values.length) {
-        delete activeFilters[column];
-    } else {
-        activeFilters[column] = new Set(selected);
-    }
-
-    applyFilters();
-    renderOptions(search.value);
-
-    button.classList.toggle('active', !!activeFilters[column]);
-});
-
-        search.addEventListener('input', function () {
-            renderOptions(this.value);
-        });
-
-        menu.querySelector('.clear-filter').addEventListener('click', function () {
-    selected = new Set(values);
-    delete activeFilters[column];
-
-    applyFilters();
-    renderOptions(search.value);
-
-    button.classList.remove('active');
-});
-
-        button.addEventListener('click', function (event) {
-            event.stopPropagation();
-
-            const isOpen = menu.style.display === 'block';
-
-            table.querySelectorAll('.excel-filter-menu').forEach(item => {
-                item.style.display = 'none';
-            });
-
-            if (!isOpen) {
-                selected = activeFilters[column]
-                    ? new Set(activeFilters[column])
-                    : new Set(values);
-
-                search.value = '';
-                renderOptions();
-
-                menu.style.display = 'block';
-            }
-        });
-
-        menu.addEventListener('click', function (event) {
-            event.stopPropagation();
-        });
-
-        renderOptions();
-    });
-
-    function applyFilters() {
-        rows.forEach(row => {
-            let visible = true;
-
-            Object.entries(activeFilters).forEach(([column, selected]) => {
-                const value = row.cells[Number(column)].innerText
-                    .replace(/\s+/g, ' ').trim();
-
-                if (!selected.has(value)) {
-                    visible = false;
-                }
-            });
-
-            row.style.display = visible ? '' : 'none';
-        });
-    }
-
-    document.addEventListener('click', function () {
-        table.querySelectorAll('.excel-filter-menu').forEach(menu => {
-            menu.style.display = 'none';
-        });
-    });
-});
-</script>
-
 @endsection

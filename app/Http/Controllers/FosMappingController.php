@@ -52,10 +52,6 @@ class FosMappingController extends Controller
                 }
             })
             ->when($request->filled('product'), fn ($q) => $q->handlesProduct($request->product))
-            ->when($request->filled('search'), function ($q) use ($request) {
-                $t = '%' . trim($request->search) . '%';
-                $q->where(fn ($w) => $w->where('name_as_per_aadhaar', 'like', $t)->orWhere('employee_id', 'like', $t));
-            })
             ->orderBy('name_as_per_aadhaar');
 
         // The same columns as the upload file, so it can be filled in and uploaded back: one row per FOS and product,
@@ -88,19 +84,7 @@ class FosMappingController extends Controller
             }, fn ($row) => $row);
         }
 
-        if (\App\Support\TableExport::wants($request)) {
-            return \App\Support\TableExport::send($request, 'FOS_Mapping',
-                ['FOS ID', 'FOS', 'Branch', 'Area', 'Finance', 'Product', 'Manager', 'Team Leader', 'Product Manager', 'Telecaller (TCO)'],
-                $fos->reorder()->orderBy('employees.id'),
-                fn ($e) => [
-                    $e->employee_id, $e->name_as_per_aadhaar, $e->officeDetails?->branch_name, $e->officeDetails?->area_name,
-                    $e->mappingSummary('finance_name'), implode(', ', $e->product_list), $e->mappingSummary('manager_name'),
-                    $e->mappingSummary('team_leader_name'), $e->mappingSummary('product_manager_name'), $e->mappingSummary('telecaller_name'),
-                ]);
-        }
-
-        // On screen only mapped FOS are listed (for a product, or as their default) unless "All FOS" is chosen;
-        // the downloads above keep every FOS, so the rest can be filled in and uploaded
+        // On screen (and in the downloads) only mapped FOS are listed (for a product, or as their default) unless "All FOS" is chosen
         if ($request->input('show') !== 'all') {
             $fos->where(function ($w) {
                 $w->whereHas('productManagers');
@@ -110,13 +94,40 @@ class FosMappingController extends Controller
             });
         }
 
-        // One row per FOS and product, each with that product's own mapping
+        // One row per FOS and product, each with that product's own mapping; the search looks at every column shown
+        $term = mb_strtolower(trim((string) $request->input('search')));
         $rows = [];
         foreach ($fos->get() as $e) {
             foreach ($e->product_list ?: [null] as $product) {
-                $rows[] = ['e' => $e, 'product' => $product];
+                $cells = [
+                    $e->employee_id, $e->name_as_per_aadhaar, $e->officeDetails?->branch_name, $e->officeDetails?->area_name,
+                    $e->mappingFor($product, 'finance_name'), $product, $e->mappingFor($product, 'manager_name'),
+                    $e->mappingFor($product, 'team_leader_name'), $e->mappingFor($product, 'product_manager_name'), $e->mappingFor($product, 'telecaller_name'),
+                ];
+                if ($term !== '' && ! str_contains(mb_strtolower(implode(' | ', array_map('strval', $cells))), $term)) {
+                    continue;
+                }
+                $rows[] = ['e' => $e, 'product' => $product, 'cells' => $cells];
             }
         }
+
+        // Excel / CSV / PDF of the list as shown (every page)
+        if (\App\Support\TableExport::wants($request)) {
+            return \App\Support\TableExport::send($request, 'FOS_Mapping',
+                ['FOS ID', 'FOS', 'Branch', 'Area', 'Finance', 'Product', 'Manager', 'Team Leader', 'Product Manager', 'Telecaller (TCO)'],
+                new class(array_column($rows, 'cells'))
+                {
+                    public function __construct(private array $rows) {}
+
+                    public function chunk(int $size, callable $callback): void
+                    {
+                        foreach (array_chunk($this->rows, $size) as $chunk) {
+                            $callback($chunk);
+                        }
+                    }
+                }, fn ($row) => $row);
+        }
+
         $perPage = 20;
         $page = max(1, (int) $request->query('page', 1));
         $fos = new \Illuminate\Pagination\LengthAwarePaginator(
@@ -253,10 +264,6 @@ class FosMappingController extends Controller
             ->when($request->filled('has_product'), fn ($q) => $q->handlesProduct($request->has_product))
             ->when($request->input('show') === 'no_pm' && $request->filled('has_product'), fn ($q) => $q
                 ->whereDoesntHave('productManagers', fn ($p) => $p->where('product', $request->has_product)->whereNotNull('product_manager_name')->where('product_manager_name', '!=', '')))
-            ->when($request->filled('search'), function ($q) use ($request) {
-                $t = '%' . trim($request->search) . '%';
-                $q->where(fn ($w) => $w->where('name_as_per_aadhaar', 'like', $t)->orWhere('employee_id', 'like', $t));
-            })
             ->orderBy('name_as_per_aadhaar');
 
         $limit = 500;

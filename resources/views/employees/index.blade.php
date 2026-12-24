@@ -11,16 +11,10 @@
                 <p class="text-muted mb-0">Manage employee information and records</p>
             </div>
 
-            <div class="d-flex gap-2">
+            <div class="d-flex flex-wrap gap-2">
                 @can('employees.view')
                     @include('partials.download-button', ['url' => route('employees.index')])
                 @endcan
-                @if(auth()->user()->can('fos.view') && auth()->user()->hasAnyRole(['Super Admin', 'Manager']))
-                <a href="{{ route('fos-mapping.index') }}" class="btn btn-outline-primary">
-                    <i class="bi bi-diagram-3 me-1"></i> FOS Mapping
-                </a>
-                @endif
-
                 @can('employees.import')
                 <a href="{{ route('employees.import') }}" class="btn btn-outline-primary">
                     <i class="bi bi-cloud-upload me-1"></i> Upload Employees
