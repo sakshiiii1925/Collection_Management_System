@@ -163,7 +163,7 @@
     @can('collections.view')
     <a href="{{ route('collections.pending') }}"
        class="{{ request()->routeIs('collections.pending') ? 'active' : '' }}">
-        Approval Pending List
+        Pending List
     </a>
     @endcan
                     @if($pmVisitOnly)
