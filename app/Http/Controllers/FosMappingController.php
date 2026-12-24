@@ -95,21 +95,122 @@ class FosMappingController extends Controller
         }
 
         // One row per FOS and product, each with that product's own mapping; the search looks at every column shown
-        $term = mb_strtolower(trim((string) $request->input('search')));
-        $rows = [];
-        foreach ($fos->get() as $e) {
-            foreach ($e->product_list ?: [null] as $product) {
-                $cells = [
-                    $e->employee_id, $e->name_as_per_aadhaar, $e->officeDetails?->branch_name, $e->officeDetails?->area_name,
-                    $e->mappingFor($product, 'finance_name'), $product, $e->mappingFor($product, 'manager_name'),
-                    $e->mappingFor($product, 'team_leader_name'), $e->mappingFor($product, 'product_manager_name'), $e->mappingFor($product, 'telecaller_name'),
-                ];
-                if ($term !== '' && ! str_contains(mb_strtolower(implode(' | ', array_map('strval', $cells))), $term)) {
-                    continue;
-                }
-                $rows[] = ['e' => $e, 'product' => $product, 'cells' => $cells];
-            }
+        
+$term = mb_strtolower(trim((string) $request->input('search')));
+$allRows = [];
+
+foreach ($fos->get() as $e) {
+    foreach ($e->product_list ?: [null] as $product) {
+        $cells = [
+            $e->employee_id,
+            $e->name_as_per_aadhaar,
+            $e->officeDetails?->branch_name,
+            $e->officeDetails?->area_name,
+            $e->mappingFor($product, 'finance_name'),
+            $product,
+            $e->mappingFor($product, 'manager_name'),
+            $e->mappingFor($product, 'team_leader_name'),
+            $e->mappingFor($product, 'product_manager_name'),
+            $e->mappingFor($product, 'telecaller_name'),
+        ];
+
+        $allRows[] = [
+            'e' => $e,
+            'product' => $product,
+            'cells' => $cells,
+        ];
+    }
+}
+
+// Build dropdown values from all available records.
+$filterOptions = [
+    'filter_fos' => collect($allRows)->mapWithKeys(fn ($r) => [
+        (string) $r['e']->employee_id =>
+            $r['e']->name_as_per_aadhaar . ' (' . $r['e']->employee_id . ')'
+    ])->sort()->all(),
+
+    'filter_branch' => collect($allRows)->pluck('cells.2')->filter()->unique()->sort()->values()->all(),
+
+    'filter_finance' => collect($allRows)->pluck('cells.4')->filter()->unique()->sort()->values()->all(),
+
+    'filter_product' => collect($allRows)->pluck('cells.5')->filter()->unique()->sort()->values()->all(),
+
+    'filter_manager' => collect($allRows)->pluck('cells.6')->filter()->unique()->sort()->values()->all(),
+
+    'filter_team_leader' => collect($allRows)->pluck('cells.7')->filter()->unique()->sort()->values()->all(),
+
+    'filter_product_manager' => collect($allRows)->pluck('cells.8')->filter()->unique()->sort()->values()->all(),
+
+    'filter_telecaller' => collect($allRows)->pluck('cells.9')->filter()->unique()->sort()->values()->all(),
+];
+
+// Apply search and all selected column filters.
+$rows = collect($allRows)->filter(function ($row) use ($request, $term) {
+
+    if ($term !== '' && !str_contains(
+        mb_strtolower(implode(' | ', array_map('strval', $row['cells']))),
+        $term
+    )) {
+        return false;
+    }
+
+    $selectedFilters = [
+        'filter_fos' => (string) $row['e']->employee_id,
+        'filter_branch' => (string) ($row['cells'][2] ?? ''),
+        'filter_finance' => (string) ($row['cells'][4] ?? ''),
+        'filter_product' => (string) ($row['cells'][5] ?? ''),
+        'filter_manager' => (string) ($row['cells'][6] ?? ''),
+        'filter_team_leader' => (string) ($row['cells'][7] ?? ''),
+        'filter_product_manager' => (string) ($row['cells'][8] ?? ''),
+        'filter_telecaller' => (string) ($row['cells'][9] ?? ''),
+    ];
+
+    foreach ($selectedFilters as $key => $value) {
+        if ($request->filled($key) && $request->input($key) !== $value) {
+            return false;
         }
+    }
+
+    return true;
+
+})->values()->all();
+
+// Excel / CSV / PDF export of all filtered records.
+if (\App\Support\TableExport::wants($request)) {
+    return \App\Support\TableExport::send(
+        $request,
+        'FOS_Mapping',
+        ['FOS ID', 'FOS', 'Branch', 'Area', 'Finance', 'Product', 'Manager', 'Team Leader', 'Product Manager', 'Telecaller (TCO)'],
+        new class(array_column($rows, 'cells')) {
+            public function __construct(private array $rows) {}
+
+            public function chunk(int $size, callable $callback): void
+            {
+                foreach (array_chunk($this->rows, $size) as $chunk) {
+                    $callback($chunk);
+                }
+            }
+        },
+        fn ($row) => $row
+    );
+}
+
+$perPage = 20;
+$page = max(1, (int) $request->query('page', 1));
+
+$fos = new \Illuminate\Pagination\LengthAwarePaginator(
+    array_slice($rows, ($page - 1) * $perPage, $perPage),
+    count($rows),
+    $perPage,
+    $page,
+    ['path' => $request->url(), 'query' => $request->query()]
+);
+
+return view('fos-mapping.index', [
+    'fos' => $fos,
+    'filterOptions' => $filterOptions,
+]);
+
 
         // Excel / CSV / PDF of the list as shown (every page)
         if (\App\Support\TableExport::wants($request)) {

@@ -12,9 +12,12 @@
             </div>
 
             <div class="d-flex flex-wrap gap-2">
-                @can('employees.view')
-                    @include('partials.download-button', ['url' => route('employees.index')])
-                @endcan
+               @can('employees.view')
+    @include('partials.download-button', [
+        'url' => route('employees.index'),
+        'pdf' => true
+    ])
+@endcan
                 @can('employees.import')
                 <a href="{{ route('employees.import') }}" class="btn btn-outline-primary">
                     <i class="bi bi-cloud-upload me-1"></i> Upload Employees

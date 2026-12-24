@@ -54,7 +54,14 @@
                             <th class="text-muted">#</th>
                             @foreach($columns as $i => $c)
                                 @php $on = isset($filters[$i]); @endphp
-                                <th class="col-filter-btn user-select-none {{ $on ? 'text-primary' : '' }}" data-col="{{ $i }}" role="button" tabindex="0" title="Click to filter {{ $c }}" style="cursor:pointer">{{ $c }} <i class="bi {{ $on ? 'bi-funnel-fill' : 'bi-funnel text-muted' }} small"></i></th>
+                                <th class="col-filter-btn user-select-none {{ $on ? 'text-primary' : '' }}"
+    data-col="{{ $i }}"
+    role="button"
+    tabindex="0"
+    title="Click to filter {{ $c }}"
+    style="cursor:pointer">
+    {{ $c }}
+</th>
                             @endforeach
                         </tr>
                     </thead>
