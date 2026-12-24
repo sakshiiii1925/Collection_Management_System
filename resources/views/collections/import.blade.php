@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Collection Data Upload')
+@section('title', 'Collection Transaction Upload')
 @section('page-heading', 'Collection')
 
 @section('content')
@@ -21,8 +21,8 @@
 
 <div class="container-fluid">
     <div class="mb-3">
-        <h4 class="fw-bold mb-1">Loan Collection Data Upload</h4>
-        <p class="text-muted mb-0">Load collections in bulk. Each row becomes one receipt on the case with that Loan No.</p>
+        <h4 class="fw-bold mb-1">Collection Transaction Upload</h4>
+        <p class="text-muted mb-0">Upload the Transaction Report. Each row becomes one receipt on the case with that Loan No.</p>
     </div>
 
     <ol class="dl-steps">
@@ -77,7 +77,7 @@
                     <div class="row mb-3">
                         <label class="col-md-3 col-form-label fw-semibold">Copy and Paste Delimited Data <span class="text-danger">*</span></label>
                         <div class="col-md-9">
-                            <textarea name="paste_data" rows="8" class="form-control font-monospace small" placeholder="Loan No&#9;Receipt Date&#9;Paid Amount&#9;Payment Mode&#9;Fos Emp Id&#10;1010210000200001&#9;03-12-2026&#9;5000&#9;cash&#9;1220">{{ old('paste_data') }}</textarea>
+                            <textarea name="paste_data" rows="8" class="form-control font-monospace small" placeholder="Loan No&#9;Instrument Type&#9;Txn Date &amp; Time&#9;Total Amount&#10;1010210000200001&#9;Cash&#9;03-12-2026 11:17&#9;5000">{{ old('paste_data') }}</textarea>
                             <div class="form-text">You can paste straight from Excel (tab separated).</div>
                         </div>
                     </div>
@@ -158,12 +158,15 @@
         <div class="card-header bg-white py-3"><h6 class="fw-bold mb-0">How the data is read</h6></div>
         <div class="card-body small">
             <ul class="mb-0">
-                <li>Required: <strong>Loan No</strong> (the case must exist and still be open), <strong>Paid Amount</strong> and <strong>Receipt Date</strong> (dd-mm-yyyy, not in the future).</li>
+                <li>Columns of the <strong>Transaction Report</strong>: LOAN_YEAR, LOAN_MONTH, Loan No, Receipt No, Payee Type, Place Contacted, Instrument Type, Txn Date &amp; Time, Bank Name, NPA STAGE, EMI Amount, CBC Amount, LPP Amount, Other Amount, Total Amount, Remarks, CASE_TYPE, APPROVED_BY. Download the template for the exact headings.</li>
+                <li>Required: <strong>Loan No</strong> (the case must exist and still be open), <strong>Total Amount</strong> and <strong>Txn Date &amp; Time</strong> (dd-mm-yyyy; the time is not kept; not in the future).</li>
                 <li>A row cannot collect more than what is left on the case, the same rule as Record Collection. Receipts already awaiting verification count against the balance.</li>
-                <li><strong>Receipt No</strong> is optional: blank = a number is generated; a number that already exists is rejected.</li>
-                <li><strong>Payment Mode</strong>: cash, upi, cheque (also DD / CHQ) or neft (also RTGS / IMPS / online). Blank = cash.</li>
-                <li>The collector comes from <strong>Fos Emp Id</strong> or <strong>Fos Name</strong> (a code or a name). They must be an active FOS / TCO in Employee Master.</li>
-                <li>You can load back a file downloaded from the <strong>Daily Collection List</strong>. Columns that do not belong to a receipt (Customer Name, Finance, Bucket, Loan Pos &hellip;) are ignored.</li>
+                <li><strong>Receipt No</strong>: blank or 0 = a number is generated; a number that already exists is rejected.</li>
+                <li><strong>Instrument Type</strong>: cash, upi, cheque (also DD / CHQ) or neft (also RTGS / IMPS / online). Blank = cash.</li>
+                <li><strong>CASE_TYPE</strong>: REGULAR (EMI), SETTLEMENT or FORECLOSURE.</li>
+                <li><strong>APPROVED_BY</strong>: the employee id (or name) who approved the receipt. A filled value loads the receipt as Approved (only people who can verify receipts); blank = Pending.</li>
+                <li>The receipt goes to the FOS the case is allocated to. EMI + CBC + LPP + Other should add up to Total Amount (a difference is only a warning).</li>
+                <li>LOAN_YEAR, LOAN_MONTH, Place Contacted and NPA STAGE are accepted but not stored.</li>
                 <li>Nothing is saved until you click <strong>Load Data</strong> on the validation step, and a load is all-or-nothing.</li>
             </ul>
         </div>

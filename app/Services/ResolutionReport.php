@@ -130,7 +130,7 @@ class ResolutionReport
     public function flatten(array $report): array
     {
         $out = [];
-        foreach (array_merge($report['buckets'], [$report['grand']]) as $b) {
+        foreach ($report['buckets'] as $b) {
             foreach (['POS' => 'pos', ' % ' => 'pct', 'Nos' => 'nos'] as $catg => $k) {
                 $out[] = array_merge([$b['label'], $catg], array_map(fn ($c) => $b[$k][$c], self::COLUMNS));
             }

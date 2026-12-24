@@ -22,34 +22,36 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class CollectionImportController extends Controller implements HasMiddleware
 {
-    /** Header row of the template. */
+    /** Header row of the template: the Transaction Report format. */
     public const COLUMNS = [
-        'Loan No', 'Receipt No', 'Receipt Date', 'Paid Amount', 'Payment Mode', 'Reference No', 'Collection Mode',
-        'Online Mode', 'Payee Type', 'Receipt Type', 'No Emi', 'Approval', 'Fos Emp Id', 'Total EMI', 'CBC', 'LPP', 'Other Amount', 'FC Amount',
-        'Settlement Amount', 'Loan Reenter Amount', 'Cheque/DD/TR Date', 'Cheque/DD No', 'Cheque Dd Micr No', 'Bank Name',
-        'Repo Date', 'Repo Kit No', 'Parking Date', 'Yard Name', 'Vehicle Model', 'Vehicle Reg No', 'Vehicle Engine No',
-        'Chassis No', 'Repo Col Type', 'Repo Team', 'Vehicle Handover', 'Remarks',
+        'LOAN_YEAR', 'LOAN_MONTH', 'Loan No', 'Receipt No', 'Payee Type', 'Place Contacted', 'Instrument Type', 'Txn Date & Time',
+        'Bank Name', 'NPA STAGE', 'EMI Amount', 'CBC Amount', 'LPP Amount', 'Other Amount', 'Total Amount', 'Remarks', 'CASE_TYPE', 'APPROVED_BY',
     ];
 
     /** Fields the loader understands: key => [label, required]. */
     public const TARGETS = [
         'loan_no' => ['Loan No', true],
-        'paid_amount' => ['Paid Amount', true],
-        'receipt_date' => ['Receipt Date', true],
+        'paid_amount' => ['Total Amount (Paid Amount)', true],
+        'receipt_date' => ['Txn Date & Time (Receipt Date)', true],
+        'loan_year' => ['LOAN_YEAR', false],
+        'loan_month' => ['LOAN_MONTH', false],
+        'place_contacted' => ['Place Contacted', false],
+        'npa_stage' => ['NPA STAGE', false],
+        'approved_by' => ['APPROVED_BY (employee id or name)', false],
         'receipt_no' => ['Receipt No (blank = generated)', false],
-        'payment_mode' => ['Payment Mode (cash / upi / cheque / neft)', false],
+        'payment_mode' => ['Instrument Type (cash / upi / cheque / neft)', false],
         'reference_no' => ['Reference / UTR No', false],
         'collection_mode' => ['Collection Mode', false],
         'online_mode' => ['Online Mode', false],
         'payee_type' => ['Payee Type', false],
-        'receipt_type' => ['Receipt Type', false],
+        'receipt_type' => ['CASE_TYPE (Receipt Type)', false],
         'no_of_emi' => ['No Emi', false],
         'approval' => ['Approval (Approved / Pending / Rejected)', false],
         'fos_emp_id' => ['Fos Emp Id', false],
         'fos_name' => ['Fos Name (code or name)', false],
-        'total_emi' => ['Total EMI', false],
-        'cbc' => ['CBC', false],
-        'lpp' => ['LPP', false],
+        'total_emi' => ['EMI Amount (Total EMI)', false],
+        'cbc' => ['CBC Amount', false],
+        'lpp' => ['LPP Amount', false],
         'other_amount' => ['Other Amount', false],
         'fc_amount' => ['FC Amount', false],
         'settlement_amount' => ['Settlement Amount', false],
@@ -75,15 +77,17 @@ class CollectionImportController extends Controller implements HasMiddleware
     /** Other spellings of a field (normalised headings), so the Daily Collection List download can be loaded back. */
     private const ALIASES = [
         'loan_no' => ['loan_account_no', 'loan_account', 'loan_number', 'loanno', 'case_no'],
-        'paid_amount' => ['amount', 'collected_amount', 'paid'],
-        'receipt_date' => ['collected_on', 'collection_date', 'date'],
-        'payment_mode' => ['mode'],
+        'paid_amount' => ['total_amount', 'amount', 'collected_amount', 'paid'],
+        'receipt_date' => ['txn_date_time', 'txn_date__time', 'txn_date_and_time', 'txn_date', 'collected_on', 'collection_date', 'date'],
+        'payment_mode' => ['instrument_type', 'mode'],
+        'receipt_type' => ['case_type'],
+        'total_emi' => ['emi_amount', 'emi'],
         'reference_no' => ['reference', 'utr_no', 'utr', 'ref_no'],
         'fos_name' => ['fos', 'collected_by'],
         'no_of_emi' => ['no_emi', 'emi_count', 'no_of_emis'],
-        'total_emi' => ['emi'],
         'cbc' => ['cbc_amount'],
         'lpp' => ['lpp_amount'],
+        'approved_by' => ['approvedby', 'approved_by_emp_id'],
         'other_amount' => ['other_amonut'],
         'cheque_date' => ['chequeddtr_date', 'cheque_dd_tr_date', 'chequedd_tr_date'],
         'cheque_no' => ['chequedd_no', 'cheque_dd_no'],
@@ -256,13 +260,14 @@ class CollectionImportController extends Controller implements HasMiddleware
             fputcsv($out, self::COLUMNS);
             $sample = array_fill_keys(self::COLUMNS, '');
             $sample = array_merge($sample, [
-                'Loan No' => '1010210000123456', 'Receipt Date' => now()->format('d-m-Y'), 'Paid Amount' => '5000',
-                'Payment Mode' => 'cash', 'Collection Mode' => 'Field', 'Payee Type' => 'Customer', 'Approval' => 'Pending',
-                'Fos Emp Id' => '1220', 'Total EMI' => '4000', 'CBC' => '500', 'LPP' => '500', 'Remarks' => 'EMI collected',
+                'LOAN_YEAR' => now()->format('Y'), 'LOAN_MONTH' => now()->format('n'), 'Loan No' => '1010210000123456',
+                'Receipt No' => '', 'Payee Type' => 'Customer', 'Instrument Type' => 'Cash', 'Txn Date & Time' => now()->format('d-m-Y H:i'),
+                'EMI Amount' => '4000', 'CBC Amount' => '500', 'LPP Amount' => '500', 'Other Amount' => '0', 'Total Amount' => '5000',
+                'Remarks' => 'EMI collected', 'CASE_TYPE' => 'REGULAR', 'APPROVED_BY' => '',
             ]);
             fputcsv($out, array_values($sample));
             fclose($out);
-        }, 'collection_upload_template.csv', ['Content-Type' => 'text/csv']);
+        }, 'collection_transaction_template.csv', ['Content-Type' => 'text/csv']);
     }
 
     // ------------------------------------------------------------------ wizard state
@@ -351,6 +356,7 @@ class CollectionImportController extends Controller implements HasMiddleware
         }
 
         $existingNos = array_flip(CollectionReceipt::whereIn('receipt_no', collect($rows)->pluck('receipt_no')->filter()->map(fn ($v) => trim($v))->all())->pluck('receipt_no')->all());
+        $fosOf = [];
         $open = []; // case id => balance still collectable (verified receipts and pending ones both count)
         $seenNos = [];
         $toWrite = [];
@@ -419,6 +425,9 @@ class CollectionImportController extends Controller implements HasMiddleware
             }
 
             $receiptNo = trim((string) ($r['receipt_no'] ?? ''));
+            if (preg_match('/^0+(\.0+)?$/', $receiptNo)) {
+                $receiptNo = ''; // 0 in the Transaction Report means "no receipt number": one is generated
+            }
             if ($receiptNo !== '') {
                 $key = strtoupper($receiptNo);
                 if (isset($existingNos[$receiptNo]) || isset($seenNos[$key])) {
@@ -448,6 +457,21 @@ class CollectionImportController extends Controller implements HasMiddleware
                 }
             }
 
+            // APPROVED_BY (Transaction Report): the receipt is approved by that employee, unless the Approval column says otherwise
+            $approvedByName = $approvedByRole = null;
+            $approvedRaw = trim((string) ($r['approved_by'] ?? ''));
+            if ($approvedRaw !== '' && ! preg_match('/^0+(\.0+)?$/', $approvedRaw)) {
+                $who = $this->approver($approvedRaw);
+                if ($approval === null || $approval === 'verified') {
+                    if ($canVerify) {
+                        $status = 'verified';
+                        [$approvedByName, $approvedByRole] = $who;
+                    } else {
+                        $warn($line, 'You cannot approve receipts; APPROVED_BY ignored and loaded as Pending for verification.');
+                    }
+                }
+            }
+
             if ($status !== 'rejected') {
                 if ($amount > $open[$case->id] + 0.001) {
                     $err($line, 'Paid Amount ₹' . number_format($amount, 2) . ' exceeds the remaining balance of ₹' . number_format(max($open[$case->id], 0), 2) . " on case {$loanNo} (including receipts awaiting verification).");
@@ -469,6 +493,11 @@ class CollectionImportController extends Controller implements HasMiddleware
                 }
             }
 
+            // The Transaction Report has no FOS column: the receipt goes to the FOS the case is allocated to
+            if (! $collector && trim((string) $raw) === '') {
+                $collector = $fosOf[$case->id] ??= \App\Models\CaseAllocation::where('case_id', $case->id)->whereNull('released_at')->where('role_type', 'FOS')->orderByDesc('id')->value('employee_id');
+            }
+
             $reference = ($r['reference_no'] ?? '') !== '' ? $r['reference_no'] : null;
             if ($mode !== 'cash' && ! $reference && ($r['cheque_no'] ?? '') === '') {
                 $warn($line, 'No reference / cheque / UTR number for a non-cash payment.');
@@ -482,11 +511,13 @@ class CollectionImportController extends Controller implements HasMiddleware
                 'reference_no' => $reference ? substr($reference, 0, 80) : null,
                 'collected_on' => $date,
                 'status' => $status,
+                'approved_by_name' => $approvedByName,
+                'approved_by_role' => $approvedByRole,
                 'remarks' => ($r['remarks'] ?? '') !== '' ? substr($r['remarks'], 0, 255) : null,
                 'created_by' => $user->id,
                 'collection_mode' => $this->pick($r['collection_mode'] ?? '', CollectionReceipt::COLLECTION_MODES, ['direct' => 'online', 'bank' => 'online'], 'Collection Mode', $line, $warn),
                 'online_mode' => $this->pick($r['online_mode'] ?? '', CollectionReceipt::ONLINE_MODES, ['gpay' => 'upi', 'phonepe' => 'upi', 'paytm' => 'upi', 'bhim' => 'upi', 'transfer' => 'neft'], 'Online Mode', $line, $warn),
-                'receipt_type' => $this->pick($r['receipt_type'] ?? '', CollectionReceipt::RECEIPT_TYPES, ['fc' => 'foreclosure', 'close' => 'foreclosure', 'partial' => 'part_payment', 'part' => 'part_payment', 'repo' => 'repo_release'], 'Receipt Type', $line, $warn),
+                'receipt_type' => $this->pick($r['receipt_type'] ?? '', CollectionReceipt::RECEIPT_TYPES, ['regular' => 'emi', 'forecl' => 'foreclosure', 'fc' => 'foreclosure', 'close' => 'foreclosure', 'settle' => 'settlement', 'partial' => 'part_payment', 'part' => 'part_payment', 'repo' => 'repo_release'], 'Receipt Type', $line, $warn),
                 'no_of_emi' => ($n = $this->num($r['no_of_emi'] ?? '')) !== null && $n >= 0 && $n <= 999 ? (int) $n : null,
                 'payee_type' => $this->pick($r['payee_type'] ?? '', CollectionReceipt::PAYEE_TYPES, ['borrower' => 'customer', 'co applicant' => 'guarantor'], 'Payee Type', $line, $warn),
                 'cheque_date' => $this->date($r['cheque_date'] ?? ''),
@@ -513,6 +544,10 @@ class CollectionImportController extends Controller implements HasMiddleware
                     $v = null;
                 }
                 $data[$col] = $v;
+            }
+            $parts = (float) $data['total_emi'] + (float) $data['cbc_amount'] + (float) $data['lpp_amount'] + (float) $data['other_amount'];
+            if ($parts > 0 && abs($parts - $amount) > 0.01) {
+                $warn($line, 'EMI + CBC + LPP + Other (₹' . number_format($parts, 2) . ') is not equal to Total Amount (₹' . number_format($amount, 2) . '). Total Amount is used.');
             }
 
             $stats['created']++;
@@ -557,6 +592,20 @@ class CollectionImportController extends Controller implements HasMiddleware
         }
 
         return ltrim($v, '0') === '' && $v !== '' ? '0' : ltrim($v, '0');
+    }
+
+    /** [name, role] of the employee in APPROVED_BY (an employee id or a name); an unknown value is kept as written. */
+    private function approver(string $raw): array
+    {
+        $code = $this->empCode(preg_match('/^\s*(\d+)/', $raw, $m) ? $m[1] : $raw);
+        $e = Employee::query()->get(['id', 'employee_id', 'name_as_per_aadhaar', 'user_id'])
+            ->first(fn ($x) => $this->empCode($x->employee_id) === $code || strtoupper(trim($x->name_as_per_aadhaar)) === strtoupper(trim($raw)));
+        if (! $e) {
+            return [substr($raw, 0, 120), null];
+        }
+        $role = $e->user_id ? User::find($e->user_id)?->getRoleNames()->first() : null;
+
+        return [substr($e->name_as_per_aadhaar, 0, 120), $role];
     }
 
     private function loanNo($v): ?string

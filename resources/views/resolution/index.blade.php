@@ -13,10 +13,6 @@
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
         <div>
             <h4 class="fw-bold mb-1">FOS Resolution</h4>
-            <p class="text-muted mb-0">
-                Cases allocated to a FOS {{ $from->format('d M Y') }} – {{ $to->format('d M Y') }}, bucket-wise and then FOS-wise.
-                
-            </p>
         </div>
         @can('reports.export')
         <div class="d-flex gap-2">
@@ -28,25 +24,27 @@
     @include('partials.flash')
 
     <div class="card border-0 shadow-sm mb-3"><div class="card-body">
-        <form method="GET" action="{{ route('resolution.index') }}" class="row g-2 align-items-end">
-            <div class="col-md-2 col-lg-1"><label class="form-label small mb-1">From</label><input type="date" name="from" value="{{ $from->toDateString() }}" class="form-control"></div>
-            <div class="col-md-2 col-lg-1"><label class="form-label small mb-1">To</label><input type="date" name="to" value="{{ $to->toDateString() }}" class="form-control"></div>
-            <div class="col-md-2"><label class="form-label small mb-1">Finance</label>
-                <select name="finance" class="form-select"><option value="">All</option>
-                    @foreach($finances as $f)<option value="{{ $f }}" @selected(strtoupper((string) request('finance')) === $f)>{{ $f }}</option>@endforeach</select></div>
-            <div class="col-md-2"><label class="form-label small mb-1">Product</label>
-                <select name="product" class="form-select"><option value="">All</option>
-                    @foreach($products as $p)<option value="{{ $p }}" @selected(strtoupper((string) request('product')) === $p)>{{ $p }}</option>@endforeach</select></div>
-            <div class="col-md-2"><label class="form-label small mb-1">Allocation</label>
-                <select name="allocation" class="form-select"><option value="">All</option>
-                    @foreach($allocations as $a)<option value="{{ $a }}" @selected(strtoupper((string) request('allocation')) === $a)>{{ $a }}</option>@endforeach</select></div>
-            <div class="col-md-2"><label class="form-label small mb-1">FOS</label>
-                <select name="fos_id" class="form-select"><option value="">All</option>
-                    @foreach($fosList as $f)<option value="{{ $f->id }}" @selected((string) request('fos_id') === (string) $f->id)>{{ $f->name_as_per_aadhaar }} ({{ $f->employee_id }})</option>@endforeach</select></div>
-            <div class="col-md-2 d-flex gap-2">
-                <button class="btn btn-primary"><i class="bi bi-search me-1"></i> Show</button>
-                <a href="{{ route('resolution.index') }}" class="btn btn-light border">Reset</a>
+        <form method="GET" action="{{ route('resolution.index') }}" onchange="this.submit()">
+            <div class="row g-2 flex-nowrap align-items-end" style="overflow-x:auto">
+                <div class="col"><label class="form-label small mb-1">From</label><input type="date" name="from" value="{{ $from->toDateString() }}" class="form-control"></div>
+                <div class="col"><label class="form-label small mb-1">To</label><input type="date" name="to" value="{{ $to->toDateString() }}" class="form-control"></div>
+                <div class="col"><label class="form-label small mb-1">Finance</label>
+                    <select name="finance" class="form-select"><option value="">All</option>
+                        @foreach($finances as $f)<option value="{{ $f }}" @selected(strtoupper((string) request('finance')) === $f)>{{ $f }}</option>@endforeach</select></div>
+                <div class="col"><label class="form-label small mb-1">Product</label>
+                    <select name="product" class="form-select"><option value="">All</option>
+                        @foreach($products as $p)<option value="{{ $p }}" @selected(strtoupper((string) request('product')) === $p)>{{ $p }}</option>@endforeach</select></div>
+                <div class="col"><label class="form-label small mb-1">FOS</label>
+                    <select name="fos_id" class="form-select"><option value="">All</option>
+                        @foreach($fosList as $f)<option value="{{ $f->id }}" @selected((string) request('fos_id') === (string) $f->id)>{{ $f->name_as_per_aadhaar }} ({{ $f->employee_id }})</option>@endforeach</select></div>
             </div>
+            <div class="d-flex flex-wrap align-items-center gap-3 mt-3">
+                <span class="form-label small mb-0 fw-semibold">Allocation</span>
+                @foreach($allocations as $a)
+                <div class="form-check mb-0"><input class="form-check-input" type="radio" name="allocation" id="alloc_{{ $loop->index }}" value="{{ $a }}" @checked(strtoupper((string) request('allocation', $allocations[0])) === $a)><label class="form-check-label" for="alloc_{{ $loop->index }}">{{ $a }}</label></div>
+                @endforeach
+            </div>
+            <noscript><button class="btn btn-primary mt-2">Show</button></noscript>
         </form>
     </div></div>
 
@@ -57,7 +55,7 @@
                     <tr><th>Bkt</th><th>Catg</th>@foreach($cols as $label)<th class="text-end">{{ $label }}</th>@endforeach</tr>
                 </thead>
                 <tbody>
-                @forelse(array_merge($buckets, $buckets ? [$grand] : []) as $b)
+                @forelse($buckets as $b)
                     @foreach($kinds as $k => $kLabel)
                     <tr class="{{ $b['label'] === 'Total' ? 'table-light fw-semibold' : '' }} {{ $loop->last ? 'border-bottom border-2' : '' }}">
                         @if($loop->first)<td rowspan="3" class="fw-semibold">{{ $b['label'] }}</td>@endif

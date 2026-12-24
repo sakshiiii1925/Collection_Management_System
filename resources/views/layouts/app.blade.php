@@ -153,12 +153,10 @@
                 </a>
                 @if(request()->routeIs('collections.*') || ($pmVisitOnly && request()->routeIs('fos.product-collection')))
                 <div class="menu-sub">
-                    <a href="{{ route('collections.index') }}" class="{{ request()->routeIs('collections.index', 'collections.create', 'collections.pending', 'collections.approved') ? 'active' : '' }}">Collection</a>
+                    <a href="{{ route('collections.index') }}" class="{{ request()->routeIs('collections.index', 'collections.create', 'collections.approved') ? 'active' : '' }}">Collection</a>
                     @can('collections.verify')
+                    <a href="{{ route('collections.pending') }}" class="{{ request()->routeIs('collections.pending') ? 'active' : '' }}">Pending Approval</a>
                     <a href="{{ route('collections.approval') }}" class="{{ request()->routeIs('collections.approval') ? 'active' : '' }}">Collection Approval</a>
-                    @endcan
-                    @can('collections.view')
-                    <a href="{{ route('collections.pending') }}" class="{{ request()->routeIs('collections.pending') ? 'active' : '' }}">Pending List</a>
                     @endcan
                     @if($pmVisitOnly)
                     <a href="{{ route('fos.product-collection') }}" class="{{ request()->routeIs('fos.product-collection') ? 'active' : '' }}">Product-wise Collection</a>
@@ -166,7 +164,7 @@
                     <a href="{{ route('collections.daily') }}" class="{{ request()->routeIs('collections.daily*') ? 'active' : '' }}">Daily Collection List</a>
                     @endif
                     @can('collections.import')
-                    <a href="{{ route('collections.import') }}" class="{{ request()->routeIs('collections.import*') ? 'active' : '' }}">Collection Data Upload</a>
+                    <a href="{{ route('collections.import') }}" class="{{ request()->routeIs('collections.import*') ? 'active' : '' }}">Collection Transaction Upload</a>
                     @endcan
                 </div>
                 @endif
@@ -308,14 +306,6 @@
 
 
                 <div class="topbar-actions">
-                    <button class="icon-button">
-                        <i class="bi bi-search"></i>
-                    </button>
-
-                    <button class="icon-button notification-button">
-                        <i class="bi bi-bell"></i>
-                        <span></span>
-                    </button>
 
                     <div class="topbar-profile">
                         <div class="profile-avatar">

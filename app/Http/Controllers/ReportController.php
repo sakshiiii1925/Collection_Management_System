@@ -45,7 +45,7 @@ class ReportController extends Controller implements HasMiddleware
         $result = $report->build($request->user(), $from, $to, [
             'finance' => $request->input('finance'), 'product' => $request->input('product'),
             'fos_id' => $request->filled('fos_id') ? (int) $request->input('fos_id') : null,
-            'allocation' => $request->input('allocation'),
+            'allocation' => $request->input('allocation') ?: \App\Services\ResolutionReport::ALLOCATION_TYPES[0], // one of the four; ALLOCATED by default
         ]);
 
         if (TableExport::wants($request)) {
