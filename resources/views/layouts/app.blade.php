@@ -157,6 +157,9 @@
                     @can('collections.verify')
                     <a href="{{ route('collections.approval') }}" class="{{ request()->routeIs('collections.approval') ? 'active' : '' }}">Collection Approval</a>
                     @endcan
+                    @can('collections.view')
+                    <a href="{{ route('collections.pending') }}" class="{{ request()->routeIs('collections.pending') ? 'active' : '' }}">Pending List</a>
+                    @endcan
                     @if($pmVisitOnly)
                     <a href="{{ route('fos.product-collection') }}" class="{{ request()->routeIs('fos.product-collection') ? 'active' : '' }}">Product-wise Collection</a>
                     @else
