@@ -238,12 +238,14 @@ class CollectionReceiptController extends Controller implements HasMiddleware
         return response()->streamDownload(function () use ($query) {
             $out = fopen('php://output', 'w');
             fputcsv($out, ['Receipt No', 'Date', 'Case No', 'Customer', 'Amount', 'Mode', 'Reference', 'Collected By', 'Status']);
-            $query->chunk(500, function ($rows) use ($out) {
+            // stop text such as =HYPERLINK(...) from running as a formula when the file is opened in Excel
+            $safe = fn ($v) => (is_string($v) && preg_match('/^[=+\-@\t\r]/', $v) && ! is_numeric($v)) ? "'" . $v : $v;
+            $query->chunk(500, function ($rows) use ($out, $safe) {
                 foreach ($rows as $r) {
-                    fputcsv($out, [
+                    fputcsv($out, array_map($safe, [
                         $r->receipt_no, $r->collected_on->format('Y-m-d'), $r->case?->case_no, $r->case?->customer_name,
                         $r->amount, $r->mode, $r->reference_no, $r->collector?->name_as_per_aadhaar, $r->status,
-                    ]);
+                    ]));
                 }
             });
             fclose($out);

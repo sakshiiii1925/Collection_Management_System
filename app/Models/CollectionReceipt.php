@@ -80,8 +80,8 @@ class CollectionReceipt extends Model
     public static function nextNumber(): string
     {
         $prefix = 'RCP-' . now()->format('Ym') . '-';
-        $last = static::where('receipt_no', 'like', $prefix . '%')->orderByDesc('receipt_no')->value('receipt_no');
-        $n = $last ? ((int) substr($last, -4)) + 1 : 1;
+        $last = static::where('receipt_no', 'like', $prefix . '%')->orderByRaw('LENGTH(receipt_no) DESC')->orderByDesc('receipt_no')->value('receipt_no');
+        $n = $last ? ((int) substr($last, strlen($prefix))) + 1 : 1;
 
         return $prefix . str_pad((string) $n, 4, '0', STR_PAD_LEFT);
     }

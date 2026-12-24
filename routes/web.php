@@ -20,6 +20,7 @@ Route::middleware('guest')->group(function () {
         ->name('login');
 
     Route::post('/login', [AuthenticatedSessionController::class, 'store'])
+        ->middleware('throttle:login')
         ->name('login.store');
 
 });
@@ -84,6 +85,10 @@ Route::middleware('auth')->group(function () {
         ->defaults('type', 'team-leader')
         ->middleware('role_or_super_admin:TEAM LEADER,HR Executive')
         ->name('team-leader.dashboard');
+
+    // Agency & Branch (permissions are enforced inside the controllers)
+    Route::resource('agencies', \App\Http\Controllers\AgencyController::class)->except(['show']);
+    Route::resource('branches', \App\Http\Controllers\BranchController::class)->except(['show']);
 
     // Employee Photo
     Route::get('/employees/{id}/photo', [EmployeeController::class, 'photo'])
@@ -187,16 +192,16 @@ Route::middleware('auth')->group(function () {
     Route::post('/follow-ups/import/cancel', [$fuImport, 'cancel'])->name('follow-ups.import.cancel');
     Route::get('/follow-ups/import/template', [$fuImport, 'template'])->name('follow-ups.import.template');
     });
-    Route::post('/cases/{case}/follow-ups', [FollowUpController::class, 'store'])->name('follow-ups.store');
+    Route::post('/cases/{case}/follow-ups', [FollowUpController::class, 'store'])->middleware(\App\Http\Middleware\LockCollections::class)->name('follow-ups.store');
     // Customer Response (case-wise call / visit result, PTP Master codes): TCO = calls, FOS = visits
     Route::get('/tco/responses', \App\Http\Controllers\CustomerResponseController::class)->defaults('type', 'tco')->name('tco.responses');
     Route::get('/fos/performance', [\App\Http\Controllers\RoleDashboardController::class, 'performance'])->name('fos.performance');
     Route::get('/tco/performance', [\App\Http\Controllers\RoleDashboardController::class, 'tcoPerformance'])->name('tco.performance');
     Route::get('/fos/product-collection', [\App\Http\Controllers\RoleDashboardController::class, 'productCollection'])->name('fos.product-collection');
     Route::get('/fos/responses', \App\Http\Controllers\CustomerResponseController::class)->defaults('type', 'fos')->name('fos.responses');
-    Route::post('/cases/{case}/follow-ups/feedback', [FollowUpController::class, 'addFeedback'])->name('follow-ups.feedback.store');
-    Route::put('/follow-ups/{followUp}/complete', [FollowUpController::class, 'complete'])->name('follow-ups.complete');
-    Route::put('/follow-ups/{followUp}/response', [FollowUpController::class, 'updateResponse'])->name('follow-ups.response.update');
+    Route::post('/cases/{case}/follow-ups/feedback', [FollowUpController::class, 'addFeedback'])->middleware(\App\Http\Middleware\LockCollections::class)->name('follow-ups.feedback.store');
+    Route::put('/follow-ups/{followUp}/complete', [FollowUpController::class, 'complete'])->middleware(\App\Http\Middleware\LockCollections::class)->name('follow-ups.complete');
+    Route::put('/follow-ups/{followUp}/response', [FollowUpController::class, 'updateResponse'])->middleware(\App\Http\Middleware\LockCollections::class)->name('follow-ups.response.update');
     Route::put('/follow-ups/{followUp}/cancel', [FollowUpController::class, 'cancel'])->name('follow-ups.cancel');
 
     // ---- Collections (receipts) ----
@@ -206,7 +211,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/collections/pending', [CollectionReceiptController::class, 'pending'])->name('collections.pending');
     Route::get('/collections/sheet', [CollectionReceiptController::class, 'sheet'])->name('collections.sheet');
     Route::get('/collections/approved', [CollectionReceiptController::class, 'approved'])->name('collections.approved');
-    Route::post('/collections/bulk-verify', [CollectionReceiptController::class, 'bulkVerify'])->name('collections.bulk-verify');
+    Route::post('/collections/bulk-verify', [CollectionReceiptController::class, 'bulkVerify'])->middleware(\App\Http\Middleware\LockCollections::class)->name('collections.bulk-verify');
     Route::get('/collections/daily', [CollectionReceiptController::class, 'daily'])->name('collections.daily')->middleware(\App\Http\Middleware\ProductManagerVisitResponseOnly::class);
     Route::get('/collections/daily/export', [CollectionReceiptController::class, 'dailyExport'])->name('collections.daily.export')->middleware(\App\Http\Middleware\ProductManagerVisitResponseOnly::class);
     Route::get('/collections/daily/cash-format', [CollectionReceiptController::class, 'cashFormatExport'])->name('collections.daily.cash-format')->middleware(\App\Http\Middleware\ProductManagerVisitResponseOnly::class);
@@ -217,17 +222,17 @@ Route::middleware('auth')->group(function () {
     Route::get('/collections/import/mapping', [$collImport, 'mapping'])->name('collections.import.mapping');
     Route::post('/collections/import/mapping', [$collImport, 'saveMapping'])->name('collections.import.mapping.save');
     Route::get('/collections/import/validate', [$collImport, 'validateData'])->name('collections.import.validate');
-    Route::post('/collections/import', [$collImport, 'import'])->name('collections.import.store');
+    Route::post('/collections/import', [$collImport, 'import'])->middleware(\App\Http\Middleware\LockCollections::class)->name('collections.import.store');
     Route::get('/collections/import/results', [$collImport, 'results'])->name('collections.import.results');
     Route::post('/collections/import/cancel', [$collImport, 'cancel'])->name('collections.import.cancel');
     Route::get('/collections/import/template', [$collImport, 'template'])->name('collections.import.template');
     Route::get('/collections/export', [CollectionReceiptController::class, 'export'])->name('collections.export');
-    Route::post('/collections', [CollectionReceiptController::class, 'store'])->name('collections.store');
+    Route::post('/collections', [CollectionReceiptController::class, 'store'])->middleware(\App\Http\Middleware\LockCollections::class)->name('collections.store');
     Route::get('/collections/{receipt}/approval', [CollectionReceiptController::class, 'approvalShow'])->whereNumber('receipt')->name('collections.approval.show');
-    Route::post('/collections/{receipt}/approval', [CollectionReceiptController::class, 'approvalSave'])->whereNumber('receipt')->name('collections.approval.save');
-    Route::post('/collections/{receipt}/verify', [CollectionReceiptController::class, 'verify'])->name('collections.verify');
-    Route::post('/collections/{receipt}/reject', [CollectionReceiptController::class, 'reject'])->name('collections.reject');
-    Route::delete('/collections/{receipt}', [CollectionReceiptController::class, 'destroy'])->name('collections.destroy');
+    Route::post('/collections/{receipt}/approval', [CollectionReceiptController::class, 'approvalSave'])->whereNumber('receipt')->middleware(\App\Http\Middleware\LockCollections::class)->name('collections.approval.save');
+    Route::post('/collections/{receipt}/verify', [CollectionReceiptController::class, 'verify'])->middleware(\App\Http\Middleware\LockCollections::class)->name('collections.verify');
+    Route::post('/collections/{receipt}/reject', [CollectionReceiptController::class, 'reject'])->middleware(\App\Http\Middleware\LockCollections::class)->name('collections.reject');
+    Route::delete('/collections/{receipt}', [CollectionReceiptController::class, 'destroy'])->middleware(\App\Http\Middleware\LockCollections::class)->name('collections.destroy');
 
     // FOS Mapping: Super Admin and Manager only
     Route::middleware('role_or_super_admin:Manager')->group(function () {
