@@ -52,6 +52,67 @@ public function index(Request $request)
         $query->where('employee_status', $request->status);
     }
 
+// Employee ID filter
+if ($request->filled('filter_employee_id')) {
+    $query->where('employee_id', 'like',
+        '%' . $request->filter_employee_id . '%');
+}
+
+// Employee Name filter
+if ($request->filled('filter_employee_name')) {
+    $query->where('name_as_per_aadhaar', 'like',
+        '%' . $request->filter_employee_name . '%');
+}
+
+// Mobile filter
+if ($request->filled('filter_mobile')) {
+    $query->where('primary_mobile', 'like',
+        '%' . $request->filter_mobile . '%');
+}
+
+// Area filter
+if ($request->filled('filter_area')) {
+    $query->whereHas('officeDetails', function ($q) use ($request) {
+        $q->where('area_name', 'like',
+            '%' . $request->filter_area . '%');
+    });
+}
+
+// Designation filter
+if ($request->filled('filter_designation')) {
+    $query->where('designation', 'like',
+        '%' . $request->filter_designation . '%');
+}
+
+// Joining Date filter
+if ($request->filled('filter_joining_date')) {
+    $query->whereDate('date_of_joining',
+        $request->filter_joining_date);
+}
+
+// Employee Status filter
+if ($request->filled('filter_status')) {
+    $query->where('employee_status', $request->filter_status);
+}
+
+// Login Account filter
+if ($request->filled('filter_login')) {
+    if ($request->filter_login === 'created') {
+        $query->whereNotNull('user_id');
+    } elseif ($request->filter_login === 'not_created') {
+        $query->whereNull('user_id');
+    }
+}
+
+// Login Role filter
+if ($request->filled('filter_role')) {
+    $query->whereHas('user.roles', function ($q) use ($request) {
+        $q->where('name', 'like',
+            '%' . $request->filter_role . '%');
+    });
+}
+
+
     // Excel, CSV and PDF download
     if (TableExport::wants($request)) {
         return TableExport::send(

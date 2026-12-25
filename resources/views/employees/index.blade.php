@@ -2,6 +2,8 @@
 
 @section('content')
 
+
+
     <div class="container-fluid">
 
         {{-- Page Header --}}
@@ -179,21 +181,87 @@
 
                     <table class="table table-hover align-middle mb-0">
 
-                        <thead class="table-light">
+                        
 
-                            <tr>
-                                <th>Employee ID</th>
-                                <th>Employee Name</th>
-                                <th>Mobile</th>
-                                <th>Area</th>
-                                <th>Designation</th>
-                                <th>Joining Date</th>
-                                <th>Status</th>
-                                <th>Login Account</th>
-                                <th class="text-center">Actions</th>
-                            </tr>
 
-                        </thead>
+<thead class="table-light">
+    <tr>
+        <th>
+            @include('partials.employee-column-filter', [
+                'name' => 'filter_employee_id',
+                'label' => 'Employee ID'
+            ])
+        </th>
+
+        <th>
+            @include('partials.employee-column-filter', [
+                'name' => 'filter_employee_name',
+                'label' => 'Employee Name'
+            ])
+        </th>
+
+        <th>
+            @include('partials.employee-column-filter', [
+                'name' => 'filter_mobile',
+                'label' => 'Mobile'
+            ])
+        </th>
+
+        <th>
+            @include('partials.employee-column-filter', [
+                'name' => 'filter_area',
+                'label' => 'Area'
+            ])
+        </th>
+
+        <th>
+            @include('partials.employee-column-filter', [
+                'name' => 'filter_designation',
+                'label' => 'Designation'
+            ])
+        </th>
+
+        <th>
+            @include('partials.employee-column-filter', [
+                'name' => 'filter_joining_date',
+                'label' => 'Joining Date',
+                'type' => 'date'
+            ])
+        </th>
+
+        <th>
+            @include('partials.employee-column-filter', [
+                'name' => 'filter_status',
+                'label' => 'Status',
+                'options' => [
+                    'active' => 'Active',
+                    'inactive' => 'Inactive'
+                ]
+            ])
+        </th>
+
+        <th>
+            @include('partials.employee-column-filter', [
+                'name' => 'filter_login',
+                'label' => 'Login Account',
+                'options' => [
+                    'created' => 'Login Created',
+                    'not_created' => 'Not Created'
+                ]
+            ])
+        </th>
+
+        <th>
+            @include('partials.employee-column-filter', [
+                'name' => 'filter_role',
+                'label' => 'Login Role'
+            ])
+        </th>
+
+        <th class="text-center">Actions</th>
+    </tr>
+</thead>
+
 
                         <tbody>
 
@@ -244,27 +312,22 @@
                                                         @endif
                                                     </td>
 
-                                                    {{-- Login Account Status --}}
-                                                    <td>
+                                                   {{-- Login Account Status --}}
+<td>
+    @if($employee->user_id)
+        <span class="badge bg-success">Login Created</span>
+    @else
+        <span class="badge bg-warning text-dark">Not Created</span>
+    @endif
+</td>
 
-                                                        @if($employee->user_id)
+{{-- Login Role --}}
+<td>
+    {{ $employee->user?->roles?->first()?->name ?? '-' }}
+</td>
 
-                                                            <span class="badge bg-success">
-                                                                Login Created
-                                                            </span>
-
-                                                        @else
-
-                                                            <span class="badge bg-warning text-dark">
-                                                                Not Created
-                                                            </span>
-
-                                                        @endif
-
-                                                    </td>
-
-                                                    {{-- Actions --}}
-                                                    <td class="text-center">
+{{-- Actions --}}
+<td class="text-center">
 
                                                         {{-- Create Login Button --}}
                                                         @if(
@@ -354,7 +417,7 @@
                             @empty
 
                                 <tr>
-                                    <td colspan="9" class="text-center py-5">
+                                <td colspan="10" class="text-center py-5">
 
                                         <i class="bi bi-people display-5 text-muted"></i>
 
@@ -631,5 +694,34 @@
         @endforeach
 
     </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+
+    let filterTimers = new WeakMap();
+
+    document.querySelectorAll('.employee-filter-input').forEach(function (input) {
+
+        // Text filters: automatically apply after typing stops.
+        input.addEventListener('input', function () {
+
+            clearTimeout(filterTimers.get(input));
+
+            filterTimers.set(input, setTimeout(function () {
+                input.form.requestSubmit();
+            }, 500));
+
+        });
+
+        // Date and select filters: apply immediately.
+        input.addEventListener('change', function () {
+            clearTimeout(filterTimers.get(input));
+            input.form.requestSubmit();
+        });
+
+    });
+
+});
+</script>
 
 @endsection

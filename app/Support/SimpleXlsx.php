@@ -16,6 +16,7 @@ class SimpleXlsx
     private string $sheetFile;
 
     private int $rowNo = 0;
+    private int $columnCount = 0;
 
     /** @param string[] $headings  @param float[] $widths optional column widths, in characters */
     public function __construct(private string $sheetName, array $headings, private int $defaultWidth = 18)
@@ -26,6 +27,7 @@ class SimpleXlsx
         $this->sheetFile = tempnam(sys_get_temp_dir(), 'xlsx');
         $this->handle = fopen($this->sheetFile, 'w');
         $cols = count($headings);
+        $this->columnCount = $cols;
         fwrite($this->handle, '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
             . '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
@@ -42,7 +44,14 @@ class SimpleXlsx
     /** Write the workbook to $path. */
     public function save(string $path): void
     {
-        fwrite($this->handle, '</sheetData></worksheet>');
+        $lastColumn = $this->colName(max(0, $this->columnCount - 1));
+
+fwrite(
+    $this->handle,
+    '</sheetData>'
+    . '<autoFilter ref="A1:' . $lastColumn . $this->rowNo . '"/>'
+    . '</worksheet>'
+);
         fclose($this->handle);
 
         $zip = new ZipArchive();

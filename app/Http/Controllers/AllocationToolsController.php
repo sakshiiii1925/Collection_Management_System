@@ -7,6 +7,7 @@ use App\Models\CollectionCase;
 use App\Models\Employee;
 use App\Models\EmployeeOfficeDetail;
 use App\Support\SimpleXlsx;
+use App\Support\SimplePdf;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -44,33 +45,167 @@ class AllocationToolsController extends Controller implements HasMiddleware
     // 1. Allocation List  (filters: finance, product, bucket, product manager)
     // ------------------------------------------------------------------
     /** Filters of the Allocation List (shared by the page and its download). */
-    private function listQuery(Request $request)
-    {
-        $mapping = in_array($request->input('mapping'), ['unallocated', 'no_fos', 'no_tco', 'all'], true) ? $request->input('mapping') : 'allocated';
+    /** Filters of the Allocation List (shared by the page and its download). */
+private function listQuery(Request $request)
+{
+    $mapping = in_array($request->input('mapping'), ['unallocated', 'no_fos', 'no_tco', 'all'], true)
+        ? $request->input('mapping')
+        : 'allocated';
 
-        return CollectionCase::query()
-            ->visibleTo($request->user())
-            ->active()
-            ->when($mapping === 'unallocated', fn ($q) => $q->unallocated())                     // no FOS and no TCO
-            ->when($mapping === 'no_fos', fn ($q) => $q->whereDoesntHave('currentFos'))          // no FOS (may have TCO)
-            ->when($mapping === 'no_tco', fn ($q) => $q->whereDoesntHave('currentTco'))          // no TCO (may have FOS)
-            ->when($mapping === 'allocated', fn ($q) => $q->whereHas('currentAllocations'))      // allocated to someone
-            ->when($request->filled('finance_name'), fn ($q) => $q->where('finance_name', $request->finance_name))
-            ->when($request->filled('product'), fn ($q) => $q->where('product', $request->product))
-            ->when($request->filled('bucket'), fn ($q) => $q->where('bucket', $request->bucket))
-            ->when($request->filled('product_manager'), fn ($q) => $q->where(fn ($w) => $w
-                ->handledByProductManager($request->product_manager)
-                ->orWhereHas('productManager', fn ($o) => $o->where('name_as_per_aadhaar', $request->product_manager))))
-            ->when($request->filled('fos_employee_id'), fn ($q) => $q->whereHas('currentFos', fn ($a) => $a->where('employee_id', $request->fos_employee_id)))
-            ->when($request->filled('tco_employee_id'), fn ($q) => $q->whereHas('currentTco', fn ($a) => $a->where('employee_id', $request->tco_employee_id)))
-            ->when($request->filled('search'), function ($q) use ($request) {
-                $term = '%' . trim($request->search) . '%';
-                $q->where(fn ($w) => $w->where('loan_account_no', 'like', $term)
-                    ->orWhere('case_no', 'like', $term)
-                    ->orWhere('customer_name', 'like', $term));
-            });
-    }
+    return CollectionCase::query()
+        ->visibleTo($request->user())
+        ->active()
 
+        ->when($mapping === 'unallocated', fn ($q) => $q->unallocated())
+        ->when($mapping === 'no_fos', fn ($q) => $q->whereDoesntHave('currentFos'))
+        ->when($mapping === 'no_tco', fn ($q) => $q->whereDoesntHave('currentTco'))
+        ->when($mapping === 'allocated', fn ($q) => $q->whereHas('currentAllocations'))
+
+        // Existing top filters
+        ->when($request->filled('finance_name'), fn ($q) => $q->where('finance_name', $request->finance_name))
+        ->when($request->filled('product'), fn ($q) => $q->where('product', $request->product))
+        ->when($request->filled('bucket'), fn ($q) => $q->where('bucket', $request->bucket))
+
+        ->when($request->filled('product_manager'), fn ($q) => $q->where(fn ($w) => $w
+            ->handledByProductManager($request->product_manager)
+            ->orWhereHas('productManager', fn ($o) => $o->where('name_as_per_aadhaar', $request->product_manager))))
+
+        ->when($request->filled('fos_employee_id'), fn ($q) => $q->whereHas(
+            'currentFos',
+            fn ($a) => $a->where('employee_id', $request->fos_employee_id)
+        ))
+
+        ->when($request->filled('tco_employee_id'), fn ($q) => $q->whereHas(
+            'currentTco',
+            fn ($a) => $a->where('employee_id', $request->tco_employee_id)
+        ))
+
+        // Header filters
+        ->when($request->filled('filter_loan_no'), fn ($q) =>
+            $q->where(fn ($w) => $w
+                ->where('loan_account_no', 'like', '%' . trim($request->filter_loan_no) . '%')
+                ->orWhere('case_no', 'like', '%' . trim($request->filter_loan_no) . '%')
+            )
+        )
+
+        ->when($request->filled('filter_customer_name'), fn ($q) =>
+            $q->where('customer_name', 'like', '%' . trim($request->filter_customer_name) . '%')
+        )
+
+        ->when($request->filled('filter_case_status'), fn ($q) =>
+            $q->where(function ($w) use ($request) {
+                $term = '%' . trim($request->filter_case_status) . '%';
+
+                $w->where('source_case_status', 'like', $term)
+                    ->orWhere('status', 'like', $term);
+            })
+        )
+
+        ->when($request->filled('filter_fos_name'), fn ($q) =>
+            $q->whereHas('currentFos.employee', fn ($e) =>
+                $e->where('name_as_per_aadhaar', 'like', '%' . trim($request->filter_fos_name) . '%')
+            )
+        )
+
+        ->when($request->filled('filter_product'), fn ($q) =>
+            $q->where('product', 'like', '%' . trim($request->filter_product) . '%')
+        )
+
+        ->when($request->filled('filter_bucket'), fn ($q) =>
+            $q->where('bucket', 'like', '%' . trim($request->filter_bucket) . '%')
+        )
+
+        ->when($request->filled('filter_address'), fn ($q) =>
+            $q->where('address', 'like', '%' . trim($request->filter_address) . '%')
+        )
+
+        ->when($request->filled('filter_emi_amount'), fn ($q) =>
+            $q->where('emi_amount', 'like', '%' . trim($request->filter_emi_amount) . '%')
+        )
+
+        ->when($request->filled('filter_total_due_amount'), fn ($q) =>
+            $q->where('outstanding_amount', 'like', '%' . trim($request->filter_total_due_amount) . '%')
+        )
+
+        ->when($request->filled('filter_pos'), fn ($q) =>
+            $q->where('pos_amount', 'like', '%' . trim($request->filter_pos) . '%')
+        )
+
+        ->when($request->filled('filter_finance'), fn ($q) =>
+            $q->where('finance_name', 'like', '%' . trim($request->filter_finance) . '%')
+        )
+
+        ->when($request->filled('filter_product_manager_name'), fn ($q) =>
+            $q->where(function ($w) use ($request) {
+                $term = '%' . trim($request->filter_product_manager_name) . '%';
+
+                $w->whereHas('currentFos.employee', fn ($e) =>
+                    $e->whereHas('productManagers', fn ($pm) =>
+                        $pm->where('name_as_per_aadhaar', 'like', $term)
+                    )
+                )->orWhereHas('productManager', fn ($pm) =>
+                    $pm->where('name_as_per_aadhaar', 'like', $term)
+                );
+            })
+        )
+
+        ->when($request->filled('filter_tco_name'), fn ($q) =>
+            $q->whereHas('currentTco.employee', fn ($e) =>
+                $e->where('name_as_per_aadhaar', 'like', '%' . trim($request->filter_tco_name) . '%')
+            )
+        )
+        ->when($request->filled('filter_alid'), function ($q) use ($request) {
+    $term = '%' . trim($request->filter_alid) . '%';
+
+    $q->where(function ($w) use ($term) {
+        $w->whereRaw(
+            "JSON_UNQUOTE(JSON_EXTRACT(import_data, '$.alid')) LIKE ?",
+            [$term]
+        )->orWhereHas('currentFos', function ($fos) use ($term) {
+            $fos->where('id', 'like', $term);
+        });
+    });
+})
+
+->when($request->filled('filter_total_due_emi'), function ($q) use ($request) {
+    $term = '%' . trim($request->filter_total_due_emi) . '%';
+
+    $q->whereRaw(
+        "JSON_UNQUOTE(JSON_EXTRACT(import_data, '$.total_due_emi')) LIKE ?",
+        [$term]
+    );
+})
+
+->when($request->filled('filter_cbc'), function ($q) use ($request) {
+    $term = '%' . trim($request->filter_cbc) . '%';
+
+    $q->whereRaw(
+        "JSON_UNQUOTE(JSON_EXTRACT(import_data, '$.cbc')) LIKE ?",
+        [$term]
+    );
+})
+
+->when($request->filled('filter_lpp'), function ($q) use ($request) {
+    $term = '%' . trim($request->filter_lpp) . '%';
+
+    $q->whereRaw(
+        "JSON_UNQUOTE(JSON_EXTRACT(import_data, '$.lpp')) LIKE ?",
+        [$term]
+    );
+})
+
+        // Existing general search
+        ->when($request->filled('search'), function ($q) use ($request) {
+            $term = '%' . trim($request->search) . '%';
+
+            $q->where(fn ($w) => $w
+                ->where('loan_account_no', 'like', $term)
+                ->orWhere('case_no', 'like', $term)
+                ->orWhere('customer_name', 'like', $term)
+            );
+        });
+}
+   
     public function list(Request $request)
     {
         $cases = $this->listQuery($request)
@@ -415,42 +550,106 @@ class AllocationToolsController extends Controller implements HasMiddleware
         'Total Due Emi', 'Cbc', 'Lpp', 'Total Due Amount', 'Pos', 'Finance', 'Product Manager', 'TCO Name',
     ];
 
-    public function listDownload(Request $request)
-    {
-        $choice = in_array($request->input('dl'), ['list_xlsx', 'list_csv', 'file_xlsx', 'file_csv'], true) ? $request->input('dl') : 'list_xlsx';
-        [$layout, $type] = explode('_', $choice);
-        $xlsx = $type === 'xlsx';
+   
+public function listDownload(Request $request)
+{
+   $choice = in_array($request->input('dl'), [
+    'list_xlsx',
+    'list_csv',
+    'list_pdf',
+    'file_xlsx',
+    'file_csv',
+    'file_pdf',
+], true) ? $request->input('dl') : 'list_xlsx';
 
-        $query = $this->listQuery($request)
-            ->with(['currentFos.employee.officeDetails', 'currentFos.employee.productManagers', 'currentTco.employee', 'productManager', 'teamLeader', 'branch', 'agency'])
-            ->orderBy('case_no')->orderBy('id');
+    [$layout, $type] = explode('_', $choice);
 
-        if ($layout === 'file') {
-            $format = $this->allocationFileRow();
-            $row = fn (CollectionCase $c) => $format($c, $c->currentFos?->employee, $c->currentTco?->employee);
-            $headings = self::IR_COLUMNS;
-        } else {
-            $num = fn ($v) => ($v === null || $v === '') ? null : (is_numeric($v) ? $v + 0 : $v);
-            $headings = self::LIST_COLUMNS;
-            $row = fn (CollectionCase $c) => [
-                (string) ($c->loan_account_no ?: $c->case_no), $c->customer_name,
-                $c->source_case_status ?: (CollectionCase::STATUSES[$c->status] ?? $c->status),
-                $c->extra('alid') ?: $c->currentFos?->id, $c->currentFos?->employee?->name_as_per_aadhaar, $c->product, $c->bucket, $c->address,
-                $num($c->emi_amount), $num($c->extra('total_due_emi')), $num($c->extra('cbc')), $num($c->extra('lpp')),
-                $num($c->outstanding_amount), $num($c->pos_amount), $c->finance_name,
-                $c->currentFos?->employee?->productManagerFor($c->product) ?: $c->productManager?->name_as_per_aadhaar,
-                $c->currentTco?->employee?->name_as_per_aadhaar,
-            ];
-        }
+    $query = $this->listQuery($request)
+        ->with([
+            'currentFos.employee.officeDetails',
+            'currentFos.employee.productManagers',
+            'currentTco.employee',
+            'productManager',
+            'teamLeader',
+            'branch',
+            'agency',
+        ])
+        ->orderBy('case_no')
+        ->orderBy('id');
 
-        return $this->deliver('Allocation_List_' . now()->format('Ymd_His'), 'allocation-list', $headings, function (\Closure $push) use ($query, $row) {
+    if ($layout === 'file') {
+        $format = $this->allocationFileRow();
+
+        $row = fn (CollectionCase $c) => $format(
+            $c,
+            $c->currentFos?->employee,
+            $c->currentTco?->employee
+        );
+
+        $headings = self::IR_COLUMNS;
+    } else {
+        $num = fn ($v) => ($v === null || $v === '')
+            ? null
+            : (is_numeric($v) ? $v + 0 : $v);
+
+        $headings = self::LIST_COLUMNS;
+
+        $row = fn (CollectionCase $c) => [
+            (string) ($c->loan_account_no ?: $c->case_no),
+            $c->customer_name,
+            $c->source_case_status ?: (CollectionCase::STATUSES[$c->status] ?? $c->status),
+            $c->extra('alid') ?: $c->currentFos?->id,
+            $c->currentFos?->employee?->name_as_per_aadhaar,
+            $c->product,
+            $c->bucket,
+            $c->address,
+            $num($c->emi_amount),
+            $num($c->extra('total_due_emi')),
+            $num($c->extra('cbc')),
+            $num($c->extra('lpp')),
+            $num($c->outstanding_amount),
+            $num($c->pos_amount),
+            $c->finance_name,
+            $c->currentFos?->employee?->productManagerFor($c->product)
+                ?: $c->productManager?->name_as_per_aadhaar,
+            $c->currentTco?->employee?->name_as_per_aadhaar,
+        ];
+    }
+
+    $fileName = 'Allocation_List_' . now()->format('Ymd_His');
+
+    // PDF download - does not require PHP ZIP extension
+    if ($type === 'pdf') {
+        $pdf = new SimplePdf('Allocation List', $headings);
+
+        $query->chunk(500, function ($chunk) use ($pdf, $row) {
+            foreach ($chunk as $c) {
+                $pdf->addRow($row($c));
+            }
+        });
+
+        return response($pdf->output(), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="' . $fileName . '.pdf"',
+        ]);
+    }
+
+    // Excel and CSV downloads
+    return $this->deliver(
+        $fileName,
+        'allocation-list',
+        $headings,
+        function (\Closure $push) use ($query, $row) {
             $query->chunk(500, function ($chunk) use ($push, $row) {
                 foreach ($chunk as $c) {
                     $push($row($c));
                 }
             });
-        }, $xlsx);
-    }
+        },
+        $type === 'xlsx'
+    );
+}
+ 
 
     // ------------------------------------------------------------------
     // 3. Allocation Delete - search a FOS, list his cases, remove them
@@ -723,4 +922,5 @@ class AllocationToolsController extends Controller implements HasMiddleware
             fclose($out);
         }, $name, ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
+    
 }

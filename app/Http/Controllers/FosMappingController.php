@@ -1,5 +1,4 @@
 <?php
-
 namespace App\Http\Controllers;
 
 use App\Models\Employee;
@@ -34,45 +33,84 @@ class FosMappingController extends Controller
     ];
 
     /** List of FOS with their assigned finance, product, manager, team leader, product manager and telecaller. */
-    public function index(Request $request)
-    {
-        abort_unless($request->user()->can('fos.view'), 403);
+   
+ 
+public function index(Request $request)
+{
+    abort_unless($request->user()->can('fos.view'), 403);
 
-        $fos = Employee::query()
-            ->with(['officeDetails', 'productManagers'])
-            ->whereHas('officeDetails', fn ($q) => $q->where('employee_type', 'FOS')
-                ->when($request->filled('branch_name'), fn ($w) => $w->where('branch_name', $request->branch_name)))
-            // finance, manager, team leader, product manager, telecaller: the FOS default, or the one chosen for a product
-            // (for the filtered product, if one is chosen)
-            ->tap(function ($q) use ($request) {
-                foreach (['finance_name', 'manager_name', 'team_leader_name', 'product_manager_name', 'telecaller_name'] as $field) {
-                    if ($request->filled($field)) {
-                        $this->mappedTo($q, $field, $request->input($field), $request->input('product'));
-                    }
-                }
-            })
-            ->when($request->filled('product'), fn ($q) => $q->handlesProduct($request->product))
-            ->orderBy('name_as_per_aadhaar');
-
-        // The same columns as the upload file, so it can be filled in and uploaded back: one row per FOS and product,
-        // each with that product's Product Manager
-        if (\App\Support\TableExport::wants($request) && $request->query('layout') === 'upload') {
-            $rows = [];
-            // people are written "ID  NAME" so the file can be uploaded back as it is
-            $codes = Employee::pluck('employee_id', 'name_as_per_aadhaar');
-            $withCode = fn ($code, string $name) => preg_match('/^\d+$/', (string) $code) ? $code . '  ' . $name : $name;
-            $who = fn (?string $name) => $name ? $withCode($codes[$name] ?? '', $name) : null;
-            foreach ($fos->reorder()->orderBy('employees.id')->get() as $e) {
-                foreach ($e->product_list ?: [null] as $product) {
-                    $rows[] = [
-                        preg_match('/^\d+$/', (string) $e->employee_id) ? $e->employee_id . '  ' . $e->name_as_per_aadhaar : $e->employee_id, $product, $who($e->mappingFor($product, 'team_leader_name')), $who($e->mappingFor($product, 'product_manager_name')),
-                        $who($e->mappingFor($product, 'manager_name')), $who($e->mappingFor($product, 'telecaller_name')), $e->mappingFor($product, 'finance_name'),
-                    ];
+    $fosQuery = Employee::query()
+        ->with(['officeDetails', 'productManagers'])
+        ->whereHas('officeDetails', fn ($q) => $q
+            ->where('employee_type', 'FOS')
+            ->when($request->filled('branch_name'), fn ($w) =>
+                $w->where('branch_name', $request->branch_name)
+            )
+        )
+        ->tap(function ($q) use ($request) {
+            foreach ([
+                'finance_name',
+                'manager_name',
+                'team_leader_name',
+                'product_manager_name',
+                'telecaller_name'
+            ] as $field) {
+                if ($request->filled($field)) {
+                    $this->mappedTo(
+                        $q,
+                        $field,
+                        $request->input($field),
+                        $request->input('product')
+                    );
                 }
             }
+        })
+        ->when($request->filled('product'), fn ($q) =>
+            $q->handlesProduct($request->product)
+        )
+        ->orderBy('name_as_per_aadhaar');
 
-            return \App\Support\TableExport::send($request, 'FOS_Mapping_Upload', self::UPLOAD_HEADINGS, new class($rows)
-            {
+    // Upload-format Excel download
+    if (
+        \App\Support\TableExport::wants($request) &&
+        $request->query('layout') === 'upload'
+    ) {
+        $uploadRows = [];
+
+        $codes = Employee::pluck(
+            'employee_id',
+            'name_as_per_aadhaar'
+        );
+
+        $withCode = fn ($code, string $name) =>
+            preg_match('/^\d+$/', (string) $code)
+                ? $code . '  ' . $name
+                : $name;
+
+        $who = fn (?string $name) =>
+            $name ? $withCode($codes[$name] ?? '', $name) : null;
+
+        foreach ($fosQuery->reorder()->orderBy('employees.id')->get() as $e) {
+            foreach ($e->product_list ?: [null] as $product) {
+                $uploadRows[] = [
+                    preg_match('/^\d+$/', (string) $e->employee_id)
+                        ? $e->employee_id . '  ' . $e->name_as_per_aadhaar
+                        : $e->employee_id,
+                    $product,
+                    $who($e->mappingFor($product, 'team_leader_name')),
+                    $who($e->mappingFor($product, 'product_manager_name')),
+                    $who($e->mappingFor($product, 'manager_name')),
+                    $who($e->mappingFor($product, 'telecaller_name')),
+                    $e->mappingFor($product, 'finance_name'),
+                ];
+            }
+        }
+
+        return \App\Support\TableExport::send(
+            $request,
+            'FOS_Mapping_Upload',
+            self::UPLOAD_HEADINGS,
+            new class($uploadRows) {
                 public function __construct(private array $rows) {}
 
                 public function chunk(int $size, callable $callback): void
@@ -81,163 +119,172 @@ class FosMappingController extends Controller
                         $callback($chunk);
                     }
                 }
-            }, fn ($row) => $row);
-        }
-
-        // On screen (and in the downloads) only mapped FOS are listed (for a product, or as their default) unless "All FOS" is chosen
-        if ($request->input('show') !== 'all') {
-            $fos->where(function ($w) {
-                $w->whereHas('productManagers');
-                foreach (['manager_name', 'team_leader_name', 'product_manager_name', 'telecaller_name'] as $field) {
-                    $w->orWhereHas('officeDetails', fn ($o) => $o->whereNotNull($field)->where($field, '!=', ''));
-                }
-            });
-        }
-
-        // One row per FOS and product, each with that product's own mapping; the search looks at every column shown
-        
-$term = mb_strtolower(trim((string) $request->input('search')));
-$allRows = [];
-
-foreach ($fos->get() as $e) {
-    foreach ($e->product_list ?: [null] as $product) {
-        $cells = [
-            $e->employee_id,
-            $e->name_as_per_aadhaar,
-            $e->officeDetails?->branch_name,
-            $e->officeDetails?->area_name,
-            $e->mappingFor($product, 'finance_name'),
-            $product,
-            $e->mappingFor($product, 'manager_name'),
-            $e->mappingFor($product, 'team_leader_name'),
-            $e->mappingFor($product, 'product_manager_name'),
-            $e->mappingFor($product, 'telecaller_name'),
-        ];
-
-        $allRows[] = [
-            'e' => $e,
-            'product' => $product,
-            'cells' => $cells,
-        ];
-    }
-}
-
-// Build dropdown values from all available records.
-$filterOptions = [
-    'filter_fos' => collect($allRows)->mapWithKeys(fn ($r) => [
-        (string) $r['e']->employee_id =>
-            $r['e']->name_as_per_aadhaar . ' (' . $r['e']->employee_id . ')'
-    ])->sort()->all(),
-
-    'filter_branch' => collect($allRows)->pluck('cells.2')->filter()->unique()->sort()->values()->all(),
-
-    'filter_finance' => collect($allRows)->pluck('cells.4')->filter()->unique()->sort()->values()->all(),
-
-    'filter_product' => collect($allRows)->pluck('cells.5')->filter()->unique()->sort()->values()->all(),
-
-    'filter_manager' => collect($allRows)->pluck('cells.6')->filter()->unique()->sort()->values()->all(),
-
-    'filter_team_leader' => collect($allRows)->pluck('cells.7')->filter()->unique()->sort()->values()->all(),
-
-    'filter_product_manager' => collect($allRows)->pluck('cells.8')->filter()->unique()->sort()->values()->all(),
-
-    'filter_telecaller' => collect($allRows)->pluck('cells.9')->filter()->unique()->sort()->values()->all(),
-];
-
-// Apply search and all selected column filters.
-$rows = collect($allRows)->filter(function ($row) use ($request, $term) {
-
-    if ($term !== '' && !str_contains(
-        mb_strtolower(implode(' | ', array_map('strval', $row['cells']))),
-        $term
-    )) {
-        return false;
+            },
+            fn ($row) => $row
+        );
     }
 
-    $selectedFilters = [
-        'filter_fos' => (string) $row['e']->employee_id,
-        'filter_branch' => (string) ($row['cells'][2] ?? ''),
-        'filter_finance' => (string) ($row['cells'][4] ?? ''),
-        'filter_product' => (string) ($row['cells'][5] ?? ''),
-        'filter_manager' => (string) ($row['cells'][6] ?? ''),
-        'filter_team_leader' => (string) ($row['cells'][7] ?? ''),
-        'filter_product_manager' => (string) ($row['cells'][8] ?? ''),
-        'filter_telecaller' => (string) ($row['cells'][9] ?? ''),
+    // Show mapped FOS only unless All FOS is selected.
+    if ($request->input('show') !== 'all') {
+        $fosQuery->where(function ($w) {
+            $w->whereHas('productManagers');
+
+            foreach ([
+                'manager_name',
+                'team_leader_name',
+                'product_manager_name',
+                'telecaller_name'
+            ] as $field) {
+                $w->orWhereHas('officeDetails', fn ($o) =>
+                    $o->whereNotNull($field)->where($field, '!=', '')
+                );
+            }
+        });
+    }
+
+    // Build all FOS/product rows.
+    $term = mb_strtolower(trim((string) $request->input('search')));
+    $allRows = [];
+
+    foreach ($fosQuery->get() as $e) {
+        foreach ($e->product_list ?: [null] as $product) {
+            $cells = [
+                $e->employee_id,
+                $e->name_as_per_aadhaar,
+                $e->officeDetails?->branch_name,
+                $e->officeDetails?->area_name,
+                $e->mappingFor($product, 'finance_name'),
+                $product,
+                $e->mappingFor($product, 'manager_name'),
+                $e->mappingFor($product, 'team_leader_name'),
+                $e->mappingFor($product, 'product_manager_name'),
+                $e->mappingFor($product, 'telecaller_name'),
+            ];
+
+            $allRows[] = [
+                'e' => $e,
+                'product' => $product,
+                'cells' => $cells,
+            ];
+        }
+    }
+
+    // Build filter dropdown options before applying filters.
+    $filterOptions = [
+        'filter_fos' => collect($allRows)->mapWithKeys(fn ($r) => [
+            (string) $r['e']->employee_id =>
+                $r['e']->name_as_per_aadhaar . ' (' . $r['e']->employee_id . ')'
+        ])->sort()->all(),
+
+        'filter_branch' => collect($allRows)->pluck('cells.2')
+            ->filter()->unique()->sort()->values()->all(),
+
+        'filter_finance' => collect($allRows)->pluck('cells.4')
+            ->filter()->unique()->sort()->values()->all(),
+
+        'filter_product' => collect($allRows)->pluck('cells.5')
+            ->filter()->unique()->sort()->values()->all(),
+
+        'filter_manager' => collect($allRows)->pluck('cells.6')
+            ->filter()->unique()->sort()->values()->all(),
+
+        'filter_team_leader' => collect($allRows)->pluck('cells.7')
+            ->filter()->unique()->sort()->values()->all(),
+
+        'filter_product_manager' => collect($allRows)->pluck('cells.8')
+            ->filter()->unique()->sort()->values()->all(),
+
+        'filter_telecaller' => collect($allRows)->pluck('cells.9')
+            ->filter()->unique()->sort()->values()->all(),
     ];
 
-    foreach ($selectedFilters as $key => $value) {
-        if ($request->filled($key) && $request->input($key) !== $value) {
+    // Apply global search and column filters.
+    $rows = collect($allRows)->filter(function ($row) use ($request, $term) {
+
+        if ($term !== '' && !str_contains(
+            mb_strtolower(implode(' | ', array_map('strval', $row['cells']))),
+            $term
+        )) {
             return false;
         }
-    }
 
-    return true;
+        $selectedFilters = [
+            'filter_fos' => (string) $row['e']->employee_id,
+            'filter_branch' => (string) ($row['cells'][2] ?? ''),
+            'filter_finance' => (string) ($row['cells'][4] ?? ''),
+            'filter_product' => (string) ($row['cells'][5] ?? ''),
+            'filter_manager' => (string) ($row['cells'][6] ?? ''),
+            'filter_team_leader' => (string) ($row['cells'][7] ?? ''),
+            'filter_product_manager' => (string) ($row['cells'][8] ?? ''),
+            'filter_telecaller' => (string) ($row['cells'][9] ?? ''),
+        ];
 
-})->values()->all();
-
-// Excel / CSV / PDF export of all filtered records.
-if (\App\Support\TableExport::wants($request)) {
-    return \App\Support\TableExport::send(
-        $request,
-        'FOS_Mapping',
-        ['FOS ID', 'FOS', 'Branch', 'Area', 'Finance', 'Product', 'Manager', 'Team Leader', 'Product Manager', 'Telecaller (TCO)'],
-        new class(array_column($rows, 'cells')) {
-            public function __construct(private array $rows) {}
-
-            public function chunk(int $size, callable $callback): void
-            {
-                foreach (array_chunk($this->rows, $size) as $chunk) {
-                    $callback($chunk);
-                }
+        foreach ($selectedFilters as $key => $value) {
+            if (
+                $request->filled($key) &&
+                (string) $request->input($key) !== $value
+            ) {
+                return false;
             }
-        },
-        fn ($row) => $row
-    );
-}
-
-$perPage = 20;
-$page = max(1, (int) $request->query('page', 1));
-
-$fos = new \Illuminate\Pagination\LengthAwarePaginator(
-    array_slice($rows, ($page - 1) * $perPage, $perPage),
-    count($rows),
-    $perPage,
-    $page,
-    ['path' => $request->url(), 'query' => $request->query()]
-);
-
-return view('fos-mapping.index', [
-    'fos' => $fos,
-    'filterOptions' => $filterOptions,
-]);
-
-
-        // Excel / CSV / PDF of the list as shown (every page)
-        if (\App\Support\TableExport::wants($request)) {
-            return \App\Support\TableExport::send($request, 'FOS_Mapping',
-                ['FOS ID', 'FOS', 'Branch', 'Area', 'Finance', 'Product', 'Manager', 'Team Leader', 'Product Manager', 'Telecaller (TCO)'],
-                new class(array_column($rows, 'cells'))
-                {
-                    public function __construct(private array $rows) {}
-
-                    public function chunk(int $size, callable $callback): void
-                    {
-                        foreach (array_chunk($this->rows, $size) as $chunk) {
-                            $callback($chunk);
-                        }
-                    }
-                }, fn ($row) => $row);
         }
 
-        $perPage = 20;
-        $page = max(1, (int) $request->query('page', 1));
-        $fos = new \Illuminate\Pagination\LengthAwarePaginator(
-            array_slice($rows, ($page - 1) * $perPage, $perPage), count($rows), $perPage, $page,
-            ['path' => $request->url(), 'query' => $request->query()]
-        );
+        return true;
 
-        return view('fos-mapping.index', ['fos' => $fos]);
+    })->values()->all();
+
+    // Excel / CSV / PDF export of filtered records.
+    if (\App\Support\TableExport::wants($request)) {
+        return \App\Support\TableExport::send(
+            $request,
+            'FOS_Mapping',
+            [
+                'FOS ID',
+                'FOS',
+                'Branch',
+                'Area',
+                'Finance',
+                'Product',
+                'Manager',
+                'Team Leader',
+                'Product Manager',
+                'Telecaller (TCO)'
+            ],
+            new class(array_column($rows, 'cells')) {
+                public function __construct(private array $rows) {}
+
+                public function chunk(int $size, callable $callback): void
+                {
+                    foreach (array_chunk($this->rows, $size) as $chunk) {
+                        $callback($chunk);
+                    }
+                }
+            },
+            fn ($row) => $row
+        );
     }
+
+    // Pagination after filtering.
+    $perPage = 20;
+    $page = max(1, (int) $request->query('page', 1));
+
+    $fos = new \Illuminate\Pagination\LengthAwarePaginator(
+        array_slice($rows, ($page - 1) * $perPage, $perPage),
+        count($rows),
+        $perPage,
+        $page,
+        [
+            'path' => $request->url(),
+            'query' => $request->query()
+        ]
+    );
+
+    return view('fos-mapping.index', [
+        'fos' => $fos,
+        'filterOptions' => $filterOptions,
+    ]);
+}
+
+
 
     /** Names for the bulk screen dropdowns. */
     private function bulkLists(): array
