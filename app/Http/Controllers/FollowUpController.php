@@ -350,7 +350,7 @@ class FollowUpController extends Controller implements HasMiddleware
     public const LIST_COLUMNS = [
         'Loan No' => 'Loan No', 'Srno' => 'Srno', 'Customer Name' => 'Customer Name', 'Visit Date' => 'Visit Date',
         'Person Contacted' => 'Person Contacted', 'Contact Place' => 'Contact Place', 'Action Code' => 'Action Code',
-        'Followup Date' => 'Followup Date', 'Action Amount' => 'Action Amount', 'Contact Mode' => 'Contact Mode',
+        'Remark' => 'Remark', 'Followup Date' => 'Followup Date', 'Action Amount' => 'Action Amount', 'Contact Mode' => 'Contact Mode',
         'Contact No' => 'Contact No', 'Agency Id' => 'Agency Id', 'Total EMI' => 'Total  EMI',
         'TCO/FOS Name' => 'TCO/FOS Name', 'Finance' => 'Finance', 'Product' => 'Product',
     ];
@@ -510,7 +510,7 @@ class FollowUpController extends Controller implements HasMiddleware
         'Loan No' => 'Loan No', 'Srno' => 'Srno', 'Customer Name' => 'Customer Name', 'Visit Date' => 'Visit Date',
         'Person Contacted' => 'Person Contacted', 'Contact Place' => 'Contact Place', 'Action Code' => 'Action Code', 'Remark' => 'Remark',
         'Followup Date' => 'Followup Date', 'Action Amount' => 'Action Amount', 'Contact Mode' => 'Contact Mode', 'Contact No' => 'Contact No',
-        'Agency Id' => 'Agency Id', 'Total EMI' => 'Total  EMI', 'TCO/FOS Name' => 'TCO/FOS Name',
+        'Agency Id' => 'Agency Id', 'Total EMI' => 'Total  EMI', 'TCO/FOS Name' => 'TCO/FOS Name', 'Finance' => 'Finance', 'Product' => 'Product',
     ];
 
     public function feedback(Request $request)
@@ -547,7 +547,7 @@ class FollowUpController extends Controller implements HasMiddleware
             'modes' => self::FEEDBACK_MODES,
             'rows' => $this->feedbackRows($page->getCollection()),
             'items' => $page->items(), // the follow-ups behind each row, same order (for the Edit button)
-            'columns' => $visitOnly ? self::LIST_COLUMNS : array_combine(self::FEEDBACK_HEADINGS, self::FEEDBACK_HEADINGS),
+            'columns' => $visitOnly ? array_diff_key(self::LIST_COLUMNS, ['Remark' => true]) : array_combine(self::FEEDBACK_HEADINGS, self::FEEDBACK_HEADINGS),
             'paginator' => $page,
             'count' => (clone $query)->count(),
             'actionCodes' => self::ACTION_CODES,
@@ -557,7 +557,7 @@ class FollowUpController extends Controller implements HasMiddleware
         ]);
     }
 
-    /** Excel file in the Feedback_Download.xlsx layout (one sheet "feedback-download", 15 columns). */
+    /** Excel file in the Feedback_Download.xlsx layout (one sheet "feedback-download", 17 columns). */
     public function feedbackDownload(Request $request)
     {
         $query = $this->feedbackQuery($request);

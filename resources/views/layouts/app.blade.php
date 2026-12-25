@@ -122,7 +122,7 @@
 
                 @php $pmVisitOnly = auth()->user()->hasRole('Product Manager') && !auth()->user()->hasAnyRole(['Super Admin', 'Agency Owner']); @endphp
                 @if(auth()->user()->can('followups.view'))
-                @php $fuHome = $pmVisitOnly || (!auth()->user()->can('tco.view') && auth()->user()->can('fos.view')) ? 'fos.responses' : (auth()->user()->can('tco.view') ? 'tco.responses' : 'follow-ups.visits'); @endphp
+                @php $fuHome = $pmVisitOnly ? 'fos.responses' : 'follow-ups.index'; @endphp
                 <a href="{{ route($fuHome) }}" class="menu-item {{ request()->routeIs('follow-ups.*', 'tco.responses', 'fos.responses') ? 'active' : '' }}">
                     <i class="bi bi-telephone-outbound"></i>
                     <span>Follow-ups</span>
@@ -138,9 +138,6 @@
                     @endcan
                     @can('fos.view')
                     <a href="{{ route('fos.responses') }}" class="{{ request()->routeIs('fos.responses') ? 'active' : '' }}">FOS Customer Response</a>
-                    @endcan
-                    @can('followups.import')
-                    <a href="{{ route('follow-ups.import') }}" class="{{ request()->routeIs('follow-ups.import*') ? 'active' : '' }}">Follow-up Data Upload</a>
                     @endcan
                 </div>
                 @endif
@@ -235,14 +232,12 @@
                 @endif
 
                 @if(auth()->user()->can('reports.view'))
-                <a href="{{ route('reports.manager-approval') }}" class="menu-item {{ request()->routeIs('reports.*') ? 'active' : '' }}">
+                <a href="{{ route('reports.ptp-master') }}" class="menu-item {{ request()->routeIs('reports.*') ? 'active' : '' }}">
                     <i class="bi bi-bar-chart"></i>
                     <span>Reports</span>
                 </a>
                 @if(request()->routeIs('reports.*'))
                 <div class="menu-sub">
-                    <a href="{{ route('reports.manager-approval') }}" class="{{ request()->routeIs('reports.manager-approval*') ? 'active' : '' }}">Manager Approval</a>
-                    <a href="{{ route('reports.follow-up-summary') }}" class="{{ request()->routeIs('reports.follow-up-summary*') ? 'active' : '' }}">Follow-up Summary</a>
                     <a href="{{ route('reports.ptp-master') }}" class="{{ request()->routeIs('reports.ptp-master*') ? 'active' : '' }}">PTP Master</a>
                 </div>
                 @endif
