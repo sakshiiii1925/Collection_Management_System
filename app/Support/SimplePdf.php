@@ -16,7 +16,11 @@ class SimplePdf
 
     private array $rows = [];
 
-    public function __construct(private string $title, private array $headings) {}
+    /**
+     * @param int $repeat 0 fits every column on one page width. A number above 0 is for wide reports: columns keep a
+     *                    readable width and continue on the next page, with the first $repeat columns shown again.
+     */
+    public function __construct(private string $title, private array $headings, private int $repeat = 0) {}
 
     public function addRow(array $row): void
     {
@@ -38,12 +42,18 @@ class SimplePdf
             $want[$i] = max(4, min($len, 34));
         }
         $usable = self::W - 2 * self::M;
-        $scale = $usable / array_sum($want);
-        $width = array_map(fn ($w) => $w * $scale, $want);
+        if ($this->repeat > 0) {
+            [$bands, $width] = $this->bands($heads, $usable);
+        } else {
+            $scale = $usable / array_sum($want);
+            $width = array_map(fn ($w) => $w * $scale, $want);
+            $bands = [array_keys($heads)];
+        }
 
         $perPage = (int) floor((self::H - 2 * self::M - 22) / self::LEAD) - 1;
         $pages = array_chunk($this->rows, max(1, $perPage)) ?: [[]];
-        $total = count($pages);
+        $total = count($pages) * count($bands);
+        $pageNo = 0;
 
         $objs = [];
         $objs[1] = '<< /Type /Catalog /Pages 2 0 R >>';
@@ -52,34 +62,38 @@ class SimplePdf
         $objs[4] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>';
         $next = 5;
 
-        foreach ($pages as $pi => $chunk) {
+        foreach ($pages as $chunk) {
+          foreach ($bands as $band) {
+            $bandWidth = array_map(fn ($i) => $width[$i], $band);
+            $pageNo++;
             $c = '';
             $y = self::H - self::M;
             $c .= $this->text(self::M, $y, $this->title . '  -  ' . now()->format('d-m-Y H:i') . '  (' . count($this->rows) . ' rows)', 9, true);
             $y -= 20;
-            $c .= $this->line($y, $width, true);
+            $c .= $this->line($y, $bandWidth, true);
             $x = self::M;
-            foreach ($heads as $i => $h) {
-                $c .= $this->text($x + 2, $y - 10, $this->fit($h, $width[$i]), self::FS, true);
+            foreach ($band as $i) {
+                $c .= $this->text($x + 2, $y - 10, $this->fit($heads[$i], $width[$i]), self::FS, true);
                 $x += $width[$i];
             }
             $y -= self::LEAD;
             foreach ($chunk as $r) {
                 $x = self::M;
-                foreach ($r as $i => $v) {
-                    $c .= $this->text($x + 2, $y - 10, $this->fit((string) $v, $width[$i]), self::FS, false);
+                foreach ($band as $i) {
+                    $c .= $this->text($x + 2, $y - 10, $this->fit((string) ($r[$i] ?? ''), $width[$i]), self::FS, false);
                     $x += $width[$i];
                 }
                 $y -= self::LEAD;
-                $c .= $this->line($y + 1, $width, false);
+                $c .= $this->line($y + 1, $bandWidth, false);
             }
-            $c .= $this->text(self::W - self::M - 60, 14, 'Page ' . ($pi + 1) . ' of ' . $total, 7, false);
+            $c .= $this->text(self::W - self::M - 60, 14, 'Page ' . $pageNo . ' of ' . $total, 7, false);
 
             $cid = $next++;
             $pid = $next++;
             $objs[$cid] = '<< /Length ' . strlen($c) . " >>\nstream\n" . $c . "\nendstream";
             $objs[$pid] = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' . self::W . ' ' . self::H . '] /Contents ' . $cid . ' 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>';
             $kids[] = $pid . ' 0 R';
+          }
         }
         $objs[2] = '<< /Type /Pages /Kids [' . implode(' ', $kids) . '] /Count ' . count($kids) . ' >>';
         ksort($objs);
@@ -99,6 +113,37 @@ class SimplePdf
         $pdf .= 'trailer << /Size ' . (count($objs) + 1) . ' /Root 1 0 R >>' . "\nstartxref\n" . $xref . "\n%%EOF";
 
         return $pdf;
+    }
+
+    /** Wide mode: a readable width for each column, and the groups of columns that go on one page. */
+    private function bands(array $heads, float $usable): array
+    {
+        $width = [];
+        foreach ($heads as $i => $h) {
+            $len = strlen($h);
+            foreach ($this->rows as $r) {
+                $len = max($len, strlen($r[$i] ?? ''));
+            }
+            $width[$i] = min(max($len, 3), 30) * self::FS * 0.62 + 6;
+        }
+        $fixed = array_slice(array_keys($heads), 0, $this->repeat);
+        $fixedWidth = array_sum(array_map(fn ($i) => $width[$i], $fixed));
+
+        $bands = [];
+        $band = [];
+        $used = $fixedWidth;
+        foreach (array_slice(array_keys($heads), $this->repeat) as $i) {
+            if ($band && $used + $width[$i] > $usable) {
+                $bands[] = array_merge($fixed, $band);
+                $band = [];
+                $used = $fixedWidth;
+            }
+            $band[] = $i;
+            $used += $width[$i];
+        }
+        $bands[] = array_merge($fixed, $band);
+
+        return [$bands, $width];
     }
 
     private function text(float $x, float $y, string $s, float $size, bool $bold): string

@@ -6,8 +6,8 @@ use App\Models\CaseAllocation;
 use App\Models\CollectionCase;
 use App\Models\Employee;
 use App\Models\EmployeeOfficeDetail;
-use App\Support\SimpleXlsx;
 use App\Support\SimplePdf;
+use App\Support\SimpleXlsx;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -360,7 +360,7 @@ private function listQuery(Request $request)
     {
         $request->validate([
             'year' => ['required', 'integer', 'min:2000', 'max:2100'], 'month' => ['nullable', 'integer', 'between:1,12'],
-            'layout' => ['nullable', 'in:ir,history'], 'format' => ['nullable', 'in:xlsx,csv'],
+            'layout' => ['nullable', 'in:ir,history'], 'format' => ['nullable', 'in:xlsx,csv,pdf'],
         ]);
 
         if ($request->input('layout', 'ir') === 'ir') {
@@ -440,6 +440,10 @@ private function listQuery(Request $request)
         $filters = $this->irFilters($request); // the column filters chosen on the page also apply to the file
         [$cases, $rowsFor] = $this->irSource($request, $fosOnly);
 
+        if ($request->input('format') === 'pdf') {
+            return $this->irPdf($name, $cases, $rowsFor, $filters);
+        }
+
         return $this->deliver($name, $fosOnly ? 'monthly-allocation' : 'allocation-report-ir', self::IR_COLUMNS, function (\Closure $push) use ($cases, $rowsFor, $filters) {
             $cases->chunkById(500, function ($chunk) use ($push, $rowsFor, $filters) {
                 foreach ($rowsFor($chunk) as $row) {
@@ -449,6 +453,36 @@ private function listQuery(Request $request)
                 }
             });
         }, $xlsx);
+    }
+
+    /** Largest IR report sent as PDF: the file is built in memory and longer ones run to hundreds of pages. */
+    private const PDF_MAX_ROWS = 3000;
+
+    /** The IR report as PDF: every column of the Excel file, continued across pages. */
+    private function irPdf(string $name, $cases, \Closure $rowsFor, array $filters)
+    {
+        $pdf = new SimplePdf(str_replace('_', ' ', $name), array_merge(['#'], self::IR_COLUMNS), 3); // #, Loan No, Customer Name repeat
+        $count = 0;
+        $cases->chunkById(500, function ($chunk) use ($pdf, $rowsFor, $filters, &$count) {
+            foreach ($rowsFor($chunk) as $row) {
+                if (! $this->irMatches($row, $filters)) {
+                    continue;
+                }
+                if (++$count > self::PDF_MAX_ROWS) {
+                    return false;
+                }
+                $pdf->addRow(array_merge([$count], array_map(fn ($v) => $this->irCell($v), $row)));
+            }
+        });
+
+        if ($count > self::PDF_MAX_ROWS) {
+            return back()->withErrors(['format' => 'PDF is limited to ' . number_format(self::PDF_MAX_ROWS) . ' rows. Choose a month or filter a column, or download Excel.']);
+        }
+
+        return response($pdf->output(), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="' . $name . '.pdf"',
+        ]);
     }
 
     /** One row of the allocation file layout (the 34 columns of IR_COLUMNS) for a loan, given its FOS and TCO. */
@@ -924,3 +958,4 @@ public function listDownload(Request $request)
     }
     
 }
+
