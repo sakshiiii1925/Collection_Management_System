@@ -942,7 +942,7 @@ public function listDownload(Request $request)
     }
 
     /** Stream a UTF-8 (BOM) CSV so Excel opens it directly. */
-    private function csv(string $name, array $headings, \Illuminate\Database\Eloquent\Builder $query, \Closure $row): StreamedResponse
+    private function csv(string $name, array $headings, $query, \Closure $row): StreamedResponse
     {
         return response()->streamDownload(function () use ($headings, $query, $row) {
             $out = fopen('php://output', 'w');
@@ -958,3 +958,4 @@ public function listDownload(Request $request)
     }
     
 }
+
