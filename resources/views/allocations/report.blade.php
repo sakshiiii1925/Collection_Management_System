@@ -8,6 +8,7 @@
         <h4 class="fw-bold mb-1">Allocation Report (IR)</h4>
         <p class="text-muted mb-0">Choose a year and month to see the loans allocated in it, one row per loan. Click any heading to see that column's values, search them and click one to filter.</p>
     </div>
+    @error('format')<div class="alert alert-warning">{{ $message }}</div>@enderror
 
     <form method="GET" action="{{ route('allocations.report') }}" id="irForm">
         {{-- the column filters in use; the heading lists add and remove them --}}
@@ -25,6 +26,7 @@
                         <select name="format" class="form-select">
                             <option value="xlsx" @selected(request('format', 'xlsx') === 'xlsx')>Excel (.xlsx)</option>
                             <option value="csv" @selected(request('format') === 'csv')>CSV</option>
+                            <option value="pdf" @selected(request('format') === 'pdf')>PDF</option>
                         </select></div>
                     <div class="col-6 col-md-3"><label class="form-label">Download</label>
                         <select name="layout" class="form-select">
