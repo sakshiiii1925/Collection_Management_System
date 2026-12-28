@@ -265,7 +265,8 @@
                         <th>
                             @include('partials.fos-column-filter', [
                                 'label' => 'Branch',
-                                'name' => 'filter_branch'
+                                'name' => 'filter_branch',
+                                'options' => $filterOptions['branch'] ?? []
                             ])
                         </th>
 
@@ -273,7 +274,7 @@
                             @include('partials.fos-column-filter', [
                                 'label' => 'Finance',
                                 'name' => 'filter_finance',
-                                'options' => $filterOptions['finance']
+                              'options' => $filterOptions['finance'] ?? []
                             ])
                         </th>
 

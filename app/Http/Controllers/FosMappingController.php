@@ -170,33 +170,61 @@ public function index(Request $request)
     }
 
     // Build filter dropdown options before applying filters.
-    $filterOptions = [
-        'filter_fos' => collect($allRows)->mapWithKeys(fn ($r) => [
-            (string) $r['e']->employee_id =>
-                $r['e']->name_as_per_aadhaar . ' (' . $r['e']->employee_id . ')'
-        ])->sort()->all(),
+    // Build filter dropdown options before applying filters.
+$filterOptions = [
+    'fos' => collect($allRows)->mapWithKeys(fn ($r) => [
+        (string) $r['e']->employee_id =>
+            $r['e']->name_as_per_aadhaar . ' (' . $r['e']->employee_id . ')'
+    ])->sort()->all(),
 
-        'filter_branch' => collect($allRows)->pluck('cells.2')
-            ->filter()->unique()->sort()->values()->all(),
+    'branch' => collect($allRows)->pluck('cells.2')
+        ->filter()->unique()->sort()->values()->all(),
 
-        'filter_finance' => collect($allRows)->pluck('cells.4')
-            ->filter()->unique()->sort()->values()->all(),
+    'finance' => collect($allRows)->pluck('cells.4')
+        ->filter()->unique()->sort()->values()->all(),
 
-        'filter_product' => collect($allRows)->pluck('cells.5')
-            ->filter()->unique()->sort()->values()->all(),
+    'product' => collect($allRows)->pluck('cells.5')
+        ->filter()->unique()->sort()->values()->all(),
 
-        'filter_manager' => collect($allRows)->pluck('cells.6')
-            ->filter()->unique()->sort()->values()->all(),
+    'manager' => collect($allRows)->pluck('cells.6')
+        ->filter()->unique()->sort()->values()->all(),
 
-        'filter_team_leader' => collect($allRows)->pluck('cells.7')
-            ->filter()->unique()->sort()->values()->all(),
+    'team_leader' => collect($allRows)->pluck('cells.7')
+        ->filter()->unique()->sort()->values()->all(),
 
-        'filter_product_manager' => collect($allRows)->pluck('cells.8')
-            ->filter()->unique()->sort()->values()->all(),
+    'product_manager' => collect($allRows)->pluck('cells.8')
+        ->filter()->unique()->sort()->values()->all(),
 
-        'filter_telecaller' => collect($allRows)->pluck('cells.9')
-            ->filter()->unique()->sort()->values()->all(),
-    ];
+    'telecaller' => collect($allRows)->pluck('cells.9')
+        ->filter()->unique()->sort()->values()->all(),
+
+    // Keep compatibility with existing filter_* references.
+    'filter_fos' => collect($allRows)->mapWithKeys(fn ($r) => [
+        (string) $r['e']->employee_id =>
+            $r['e']->name_as_per_aadhaar . ' (' . $r['e']->employee_id . ')'
+    ])->sort()->all(),
+
+    'filter_branch' => collect($allRows)->pluck('cells.2')
+        ->filter()->unique()->sort()->values()->all(),
+
+    'filter_finance' => collect($allRows)->pluck('cells.4')
+        ->filter()->unique()->sort()->values()->all(),
+
+    'filter_product' => collect($allRows)->pluck('cells.5')
+        ->filter()->unique()->sort()->values()->all(),
+
+    'filter_manager' => collect($allRows)->pluck('cells.6')
+        ->filter()->unique()->sort()->values()->all(),
+
+    'filter_team_leader' => collect($allRows)->pluck('cells.7')
+        ->filter()->unique()->sort()->values()->all(),
+
+    'filter_product_manager' => collect($allRows)->pluck('cells.8')
+        ->filter()->unique()->sort()->values()->all(),
+
+    'filter_telecaller' => collect($allRows)->pluck('cells.9')
+        ->filter()->unique()->sort()->values()->all(),
+];
 
     // Apply global search and column filters.
     $rows = collect($allRows)->filter(function ($row) use ($request, $term) {
