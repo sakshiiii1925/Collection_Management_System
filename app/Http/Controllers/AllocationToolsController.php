@@ -8,7 +8,6 @@ use App\Models\Employee;
 use App\Models\EmployeeOfficeDetail;
 use App\Support\SimplePdf;
 use App\Support\SimpleXlsx;
-use App\Support\SimplePdf;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
