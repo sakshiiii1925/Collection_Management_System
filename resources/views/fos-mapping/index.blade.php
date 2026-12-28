@@ -11,19 +11,19 @@
         display: inline-block;
     }
 
-   .column-filter-btn {
-    border: none;
-    background: transparent;
-    color: #ebddb0;
-    padding: 2px 4px;
-    cursor: pointer;
-    font-weight: 600;
-}
+    .column-filter-btn {
+        border: none;
+        background: transparent;
+        color: #ebddb0;
+        padding: 2px 4px;
+        cursor: pointer;
+        font-weight: 600;
+    }
 
-.column-filter-btn:hover,
-.column-filter-btn.active {
-    color: #0d6efd;
-}
+    .column-filter-btn:hover,
+    .column-filter-btn.active {
+        color: #0d6efd;
+    }
 
     .column-filter-menu {
         display: none;
@@ -46,7 +46,10 @@
         display: block;
     }
 </style>
+
 <div class="container-fluid">
+
+    {{-- Page Heading --}}
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
         <div>
             <h4 class="fw-bold mb-1">FOS Mapping</h4>
@@ -60,7 +63,11 @@
                 <a href="{{ route('fos-mapping.create') }}" class="btn btn-primary btn-sm">
                     <i class="bi bi-plus-lg me-1"></i>Create Mapping
                 </a>
-                <button type="button" class="btn btn-success btn-sm" data-bs-toggle="modal" data-bs-target="#uploadMapping">
+
+                <button type="button"
+                        class="btn btn-success btn-sm"
+                        data-bs-toggle="modal"
+                        data-bs-target="#uploadMapping">
                     <i class="bi bi-upload me-1"></i>Upload Mapping
                 </button>
             </span>
@@ -69,6 +76,7 @@
 
     @include('partials.flash')
 
+    {{-- Upload Warnings --}}
     @if(session('upload_warnings'))
         <div class="alert alert-info">
             <strong>Please check</strong> (saved, but rows of the same FOS did not agree):
@@ -80,6 +88,7 @@
         </div>
     @endif
 
+    {{-- Upload Problems --}}
     @if(session('upload_problems'))
         <div class="alert alert-warning">
             <strong>Skipped rows</strong> (correct them and upload again):
@@ -91,61 +100,87 @@
         </div>
     @endif
 
+    {{-- Upload Mapping Modal --}}
     @can('employees.edit')
-    <div class="modal fade" id="uploadMapping" tabindex="-1" aria-labelledby="uploadMappingTitle" aria-hidden="true">
-        <div class="modal-dialog">
-            <form method="POST" action="{{ route('fos-mapping.upload') }}" enctype="multipart/form-data" class="modal-content">
-                @csrf
-                <div class="modal-header">
-                    <h6 class="modal-title fw-bold" id="uploadMappingTitle">Upload Mapping</h6>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
+        <div class="modal fade"
+             id="uploadMapping"
+             tabindex="-1"
+             aria-labelledby="uploadMappingTitle"
+             aria-hidden="true">
 
-                <div class="modal-body">
-                    <p class="small text-muted">
-                        File columns: <strong>Emp Id FOS Name, Product, Emp Id Team Leader Name, Emp Id Product Manager Name, Emp Id Manager Name, Emp Id Tele Caller Name, Finance Name</strong>.
-                        Write each person as the employee ID with the name (<em>1057 NAME</em>) or just the ID.
-                        One row per FOS and product. Blank cells keep the current value.
-                        Every person must be in Employee Master.
-                    </p>
+            <div class="modal-dialog">
+                <form method="POST"
+                      action="{{ route('fos-mapping.upload') }}"
+                      enctype="multipart/form-data"
+                      class="modal-content">
 
-                    <p class="small">
-                        <a href="{{ route('fos-mapping.index', ['download' => 'xlsx', 'layout' => 'upload']) }}">
-                            <i class="bi bi-download me-1"></i>Download all FOS in this format (Excel)
-                        </a>
-                    </p>
+                    @csrf
 
-                    <input type="file" name="file" class="form-control" accept=".xlsx,.csv" required>
-                </div>
+                    <div class="modal-header">
+                        <h6 class="modal-title fw-bold" id="uploadMappingTitle">
+                            Upload Mapping
+                        </h6>
 
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary">
-                        <i class="bi bi-upload me-1"></i>Upload
-                    </button>
-                </div>
-            </form>
+                        <button type="button"
+                                class="btn-close"
+                                data-bs-dismiss="modal"
+                                aria-label="Close"></button>
+                    </div>
+
+                    <div class="modal-body">
+                        <p class="small text-muted">
+                            File columns:
+                            <strong>
+                                Emp Id FOS Name, Product, Emp Id Team Leader Name,
+                                Emp Id Product Manager Name, Emp Id Manager Name,
+                                Emp Id Tele Caller Name, Finance Name
+                            </strong>.
+
+                            Write each person as the employee ID with the name
+                            (<em>1057 NAME</em>) or just the ID.
+
+                            One row per FOS and product. Blank cells keep the
+                            current value. Every person must be in Employee Master.
+                        </p>
+
+                        <p class="small">
+                            <a href="{{ route('fos-mapping.index', ['download' => 'xlsx', 'layout' => 'upload']) }}">
+                                <i class="bi bi-download me-1"></i>
+                                Download all FOS in this format (Excel)
+                            </a>
+                        </p>
+
+                        <input type="file"
+                               name="file"
+                               class="form-control"
+                               accept=".xlsx,.csv"
+                               required>
+                    </div>
+
+                    <div class="modal-footer">
+                        <button type="button"
+                                class="btn btn-light border"
+                                data-bs-dismiss="modal">
+                            Cancel
+                        </button>
+
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-upload me-1"></i>Upload
+                        </button>
+                    </div>
+
+                </form>
+            </div>
         </div>
-    </div>
     @endcan
 
     {{-- Search and Download --}}
     <div class="card border-0 shadow-sm mb-3">
         <div class="card-body py-2">
-            <form method="GET" action="{{ route('fos-mapping.index') }}" class="d-flex flex-wrap gap-2 align-items-center">
 
-                @foreach([
-                    'filter_fos',
-                    'filter_branch',
-                    'filter_finance',
-                    'filter_product',
-                    'filter_manager',
-                    'filter_team_leader',
-                    'filter_product_manager',
-                    'filter_telecaller'
-                ] as $filter)
-                    <input type="hidden" name="{{ $filter }}" value="{{ request($filter) }}">
-                @endforeach
+            <form method="GET"
+                  action="{{ route('fos-mapping.index') }}"
+                  class="d-flex flex-wrap gap-2 align-items-center">
 
                 <div class="input-group" style="max-width:420px">
                     <span class="input-group-text bg-white">
@@ -159,8 +194,28 @@
                            placeholder="Search FOS, ID, branch, finance, product, manager, TL, PM, TCO"
                            autocomplete="off">
 
-                    <button class="btn btn-primary">Search</button>
+                    <button class="btn btn-primary" type="submit">
+                        Search
+                    </button>
                 </div>
+
+                {{-- Preserve active column filters --}}
+                @foreach([
+                    'filter_fos',
+                    'filter_branch',
+                    'filter_finance',
+                    'filter_product',
+                    'filter_manager',
+                    'filter_team_leader',
+                    'filter_product_manager',
+                    'filter_telecaller'
+                ] as $filter)
+
+                    <input type="hidden"
+                           name="{{ $filter }}"
+                           value="{{ request($filter) }}">
+
+                @endforeach
 
                 @if(request()->filled('search') || collect([
                     'filter_fos',
@@ -172,7 +227,11 @@
                     'filter_product_manager',
                     'filter_telecaller'
                 ])->contains(fn($filter) => request()->filled($filter)))
-                    <a href="{{ route('fos-mapping.index') }}" class="btn btn-light border">Clear</a>
+
+                    <a href="{{ route('fos-mapping.index') }}"
+                       class="btn btn-light border">
+                        Clear
+                    </a>
                 @endif
 
                 <span class="ms-auto">
@@ -182,95 +241,91 @@
                         'size' => 'btn-sm'
                     ])
                 </span>
+
             </form>
         </div>
     </div>
 
-    {{-- FOS Mapping Table and Automatic Filters --}}
+    {{-- FOS Mapping Table --}}
     <div class="card border-0 shadow-sm">
+
         <div class="table-responsive">
-           
+            <table class="table align-middle mb-0">
 
-                <table class="table align-middle mb-0">
-                   <thead>
-<tr>
-    @php
-        $headers = [
-            'FOS' => ['filter_fos', 'All FOS'],
-            'Branch' => ['filter_branch', 'All Branches'],
-            'Finance' => ['filter_finance', 'All Finance'],
-            'Product' => ['filter_product', 'All Products'],
-            'Manager' => ['filter_manager', 'All Managers'],
-            'Team Leader' => ['filter_team_leader', 'All Team Leaders'],
-            'Product Manager' => ['filter_product_manager', 'All Product Managers'],
-            'Telecaller (TCO)' => ['filter_telecaller', 'All Telecallers'],
-        ];
-    @endphp
+                <thead>
+                    <tr>
 
-    @foreach($headers as $heading => [$filterName, $placeholder])
-    <th>
-        <span class="column-filter">
-            <button type="button"
-                    class="column-filter-btn {{ request()->filled($filterName) ? 'active' : '' }}"
-                    onclick="toggleColumnFilter(this)"
-                    title="Filter {{ $heading }}">
-                {{ $heading }}
-            </button>
+                        <th>
+                            @include('partials.fos-column-filter', [
+                                'label' => 'FOS',
+                                'name' => 'filter_fos'
+                            ])
+                        </th>
 
-            <div class="column-filter-menu">
-                <form method="GET" action="{{ route('fos-mapping.index') }}">
+                        <th>
+                            @include('partials.fos-column-filter', [
+                                'label' => 'Branch',
+                                'name' => 'filter_branch'
+                            ])
+                        </th>
 
-                    <input type="hidden" name="search" value="{{ request('search') }}">
+                        <th>
+                            @include('partials.fos-column-filter', [
+                                'label' => 'Finance',
+                                'name' => 'filter_finance',
+                                'options' => $filterOptions['finance']
+                            ])
+                        </th>
 
-                    @foreach([
-                        'filter_fos',
-                        'filter_branch',
-                        'filter_finance',
-                        'filter_product',
-                        'filter_manager',
-                        'filter_team_leader',
-                        'filter_product_manager',
-                        'filter_telecaller'
-                    ] as $existingFilter)
-                        @if($existingFilter !== $filterName)
-                            <input type="hidden"
-                                   name="{{ $existingFilter }}"
-                                   value="{{ request($existingFilter) }}">
-                        @endif
-                    @endforeach
+                        <th>
+                            @include('partials.fos-column-filter', [
+                                'label' => 'Product',
+                                'name' => 'filter_product',
+                                'options' => $filterOptions['product']
+                            ])
+                        </th>
 
-                    <label class="form-label small fw-semibold">
-                        Filter {{ $heading }}
-                    </label>
+                        <th>
+                            @include('partials.fos-column-filter', [
+                                'label' => 'Manager',
+                                'name' => 'filter_manager',
+                                'options' => $filterOptions['manager']
+                            ])
+                        </th>
 
-                    <select name="{{ $filterName }}"
-                            class="form-select form-select-sm"
-                            onchange="this.form.submit()">
+                        <th>
+                            @include('partials.fos-column-filter', [
+                                'label' => 'Team Leader',
+                                'name' => 'filter_team_leader',
+                                'options' => $filterOptions['team_leader']
+                            ])
+                        </th>
 
-                        <option value="">{{ $placeholder }}</option>
+                        <th>
+                            @include('partials.fos-column-filter', [
+                                'label' => 'Product Manager',
+                                'name' => 'filter_product_manager',
+                                'options' => $filterOptions['product_manager']
+                            ])
+                        </th>
 
-                        @foreach($filterOptions[$filterName] ?? [] as $value => $label)
-                            <option value="{{ $value }}"
-                                @selected(request($filterName) == $value)>
-                                {{ $label }}
-                            </option>
-                        @endforeach
+                        <th>
+                            @include('partials.fos-column-filter', [
+                                'label' => 'Telecaller (TCO)',
+                                'name' => 'filter_telecaller',
+                                'options' => $filterOptions['telecaller']
+                            ])
+                        </th>
 
-                    </select>
-                </form>
-            </div>
-        </span>
-    </th>
-@endforeach
-    
+                        <th></th>
 
+                    </tr>
+                </thead>
 
-    <th></th>
-</tr>
-</thead>
-      
-                    <tbody>
+                <tbody>
+
                     @foreach($fos as $row)
+
                         @php
                             $e = $row['e'];
                             $pr = $row['product'];
@@ -278,35 +333,69 @@
                         @endphp
 
                         <tr>
+
+                            {{-- FOS --}}
                             <td>
-                                <a href="{{ route('employees.show', $e) }}" class="text-decoration-none fw-semibold">
+                                <a href="{{ route('employees.show', $e) }}"
+                                   class="text-decoration-none fw-semibold">
                                     {{ $e->name_as_per_aadhaar }}
                                 </a>
+
                                 <br>
-                                <small class="text-muted">{{ $e->employee_id }}</small>
+
+                                <small class="text-muted">
+                                    {{ $e->employee_id }}
+                                </small>
                             </td>
 
+                            {{-- Branch --}}
                             <td>
                                 {{ $o?->branch_name ?: '-' }}
+
                                 <br>
-                                <small class="text-muted">{{ $o?->area_name }}</small>
+
+                                <small class="text-muted">
+                                    {{ $o?->area_name }}
+                                </small>
                             </td>
 
-                            <td>{{ $e->mappingFor($pr, 'finance_name') ?: '—' }}</td>
+                            {{-- Finance --}}
+                            <td>
+                                {{ $e->mappingFor($pr, 'finance_name') ?: '—' }}
+                            </td>
 
+                            {{-- Product --}}
                             <td>
                                 @if($pr)
-                                    <span class="badge bg-light text-dark border">{{ $pr }}</span>
+                                    <span class="badge bg-light text-dark border">
+                                        {{ $pr }}
+                                    </span>
                                 @else
                                     -
                                 @endif
                             </td>
 
-                            <td>{{ $e->mappingFor($pr, 'manager_name') ?: '—' }}</td>
-                            <td>{{ $e->mappingFor($pr, 'team_leader_name') ?: '—' }}</td>
-                            <td>{{ $e->mappingFor($pr, 'product_manager_name') ?: '—' }}</td>
-                            <td>{{ $e->mappingFor($pr, 'telecaller_name') ?: '—' }}</td>
+                            {{-- Manager --}}
+                            <td>
+                                {{ $e->mappingFor($pr, 'manager_name') ?: '—' }}
+                            </td>
 
+                            {{-- Team Leader --}}
+                            <td>
+                                {{ $e->mappingFor($pr, 'team_leader_name') ?: '—' }}
+                            </td>
+
+                            {{-- Product Manager --}}
+                            <td>
+                                {{ $e->mappingFor($pr, 'product_manager_name') ?: '—' }}
+                            </td>
+
+                            {{-- Telecaller --}}
+                            <td>
+                                {{ $e->mappingFor($pr, 'telecaller_name') ?: '—' }}
+                            </td>
+
+                            {{-- Actions --}}
                             <td class="text-end">
                                 @can('employees.edit')
                                     <a href="{{ route('fos-mapping.edit', $e) }}"
@@ -316,28 +405,40 @@
                                     </a>
                                 @endcan
                             </td>
+
                         </tr>
+
                     @endforeach
 
+                    {{-- Empty State --}}
                     @if($fos->isEmpty())
                         <tr>
-                            <td colspan="9" class="text-center text-muted py-5">
-                                {{ request()->filled('search') ? 'No mapping matches your search.' : 'No employee is mapped yet. Use Create Mapping to add one.' }}
+                            <td colspan="9"
+                                class="text-center text-muted py-5">
+
+                                {{ request()->filled('search')
+                                    ? 'No mapping matches your search.'
+                                    : 'No employee is mapped yet. Use Create Mapping to add one.' }}
+
                             </td>
                         </tr>
                     @endif
-                    </tbody>
-                </table>
-            
+
+                </tbody>
+            </table>
         </div>
 
+        {{-- Pagination --}}
         @if($fos->hasPages())
             <div class="card-footer bg-white">
                 {{ $fos->links() }}
             </div>
         @endif
+
     </div>
+
 </div>
+
 <script>
     function toggleColumnFilter(button) {
         const menu = button.nextElementSibling;
@@ -360,4 +461,5 @@
         }
     });
 </script>
+
 @endsection

@@ -47,24 +47,105 @@
                 <div class="dropdown">
                     <button type="button" class="btn btn-success btn-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-download me-1"></i> Download</button>
                     <ul class="dropdown-menu dropdown-menu-end">
-                        <li><h6 class="dropdown-header">As shown on this page</h6></li>
-                        <li><a class="dropdown-item" href="{{ $dlq('list_xlsx') }}">Excel (.xlsx)</a></li>
-                        <li><a class="dropdown-item" href="{{ $dlq('list_csv') }}">CSV</a></li>
-                        <li><hr class="dropdown-divider"></li>
-                        <li><h6 class="dropdown-header">Allocation file layout (34 columns)</h6></li>
-                        <li><a class="dropdown-item" href="{{ $dlq('file_xlsx') }}">Excel (.xlsx)</a></li>
-                        <li><a class="dropdown-item" href="{{ $dlq('file_csv') }}">CSV</a></li>
-                    </ul>
+    <li><h6 class="dropdown-header">As shown on this page</h6></li>
+    <li><a class="dropdown-item" href="{{ $dlq('list_xlsx') }}">Excel (.xlsx)</a></li>
+    <li><a class="dropdown-item" href="{{ $dlq('list_csv') }}">CSV</a></li>
+    <li><a class="dropdown-item" href="{{ $dlq('list_pdf') }}">PDF</a></li>
+
+    <li><hr class="dropdown-divider"></li>
+
+    <li><h6 class="dropdown-header">Allocation file layout (34 columns)</h6></li>
+    <li><a class="dropdown-item" href="{{ $dlq('file_xlsx') }}">Excel (.xlsx)</a></li>
+    <li><a class="dropdown-item" href="{{ $dlq('file_csv') }}">CSV</a></li>
+     <li><a class="dropdown-item" href="{{ $dlq('file_pdf') }}">PDF</a></li>
+</ul>
                 </div>
         </div>
         <div class="table-responsive">
             <table class="table table-hover align-middle mb-0">
-                <thead class="table-light"><tr>
-                    <th>Loan No</th><th>Customer Name</th><th>Case Status</th><th>Alid</th><th>FOS Name</th><th>Product</th><th>Bkt</th>
-                    <th>Customer Resident Address</th><th class="text-end">Emi Amount</th><th class="text-end">Total Due Emi</th>
-                    <th class="text-end">Cbc</th><th class="text-end">Lpp</th><th class="text-end">Total Due Amount</th><th class="text-end">Pos</th>
-                    <th>Finance</th><th>Product Manager</th>
-                </tr></thead>
+                <thead class="table-light">
+    <tr>
+        <th>
+            Loan No
+            @include('partials.allocation-column-filter', ['label' => 'Loan No', 'filter' => 'filter_loan_no'])
+        </th>
+
+        <th>
+            Customer Name
+            @include('partials.allocation-column-filter', ['label' => 'Customer Name', 'filter' => 'filter_customer_name'])
+        </th>
+
+        <th>
+            Case Status
+            @include('partials.allocation-column-filter', ['label' => 'Case Status', 'filter' => 'filter_case_status'])
+        </th>
+
+        <th>
+            Alid
+            @include('partials.allocation-column-filter', ['label' => 'Alid', 'filter' => 'filter_alid'])
+        </th>
+
+        <th>
+            FOS Name
+            @include('partials.allocation-column-filter', ['label' => 'FOS Name', 'filter' => 'filter_fos_name'])
+        </th>
+
+        <th>
+            Product
+            @include('partials.allocation-column-filter', ['label' => 'Product', 'filter' => 'filter_product'])
+        </th>
+
+        <th>
+            Bkt
+            @include('partials.allocation-column-filter', ['label' => 'Bucket', 'filter' => 'filter_bucket'])
+        </th>
+
+        <th>
+            Customer Resident Address
+            @include('partials.allocation-column-filter', ['label' => 'Address', 'filter' => 'filter_address'])
+        </th>
+
+        <th class="text-end">
+            Emi Amount
+            @include('partials.allocation-column-filter', ['label' => 'Emi Amount', 'filter' => 'filter_emi_amount'])
+        </th>
+
+        <th class="text-end">
+            Total Due Emi
+            @include('partials.allocation-column-filter', ['label' => 'Total Due Emi', 'filter' => 'filter_total_due_emi'])
+        </th>
+
+        <th class="text-end">
+            Cbc
+            @include('partials.allocation-column-filter', ['label' => 'CBC', 'filter' => 'filter_cbc'])
+        </th>
+
+        <th class="text-end">
+            Lpp
+            @include('partials.allocation-column-filter', ['label' => 'LPP', 'filter' => 'filter_lpp'])
+        </th>
+
+        <th class="text-end">
+            Total Due Amount
+            @include('partials.allocation-column-filter', ['label' => 'Total Due Amount', 'filter' => 'filter_total_due_amount'])
+        </th>
+
+        <th class="text-end">
+            Pos
+            @include('partials.allocation-column-filter', ['label' => 'POS', 'filter' => 'filter_pos'])
+        </th>
+
+        <th>
+            Finance
+            @include('partials.allocation-column-filter', ['label' => 'Finance', 'filter' => 'filter_finance'])
+        </th>
+
+        <th>
+            Product Manager
+            @include('partials.allocation-column-filter', ['label' => 'Product Manager', 'filter' => 'filter_product_manager_name'])
+        </th>
+    </tr>
+</thead>
                 <tbody>
                 @php $money = fn ($v) => ($v === null || $v === '') ? '-' : (is_numeric($v) ? number_format((float) $v, 2) : $v); @endphp
                 @forelse($cases as $c)
@@ -97,4 +178,19 @@
         </div>
     </div>
 </div>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    let filterTimer;
+
+    document.querySelectorAll('.allocation-auto-filter').forEach(function (input) {
+        input.addEventListener('input', function () {
+            clearTimeout(filterTimer);
+
+            filterTimer = setTimeout(function () {
+                input.form.submit();
+            }, 500);
+        });
+    });
+});
+</script>
 @endsection
