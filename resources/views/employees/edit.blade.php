@@ -2,6 +2,156 @@
 
 @section('content')
 
+
+<style>
+/* Modern Employee Edit UI - scoped to this page; keeps the existing CAMS theme */
+.employee-edit-page {
+    --employee-card-radius: 14px;
+    padding-bottom: 24px;
+}
+.employee-edit-page > .d-flex:first-child {
+    gap: 16px;
+    flex-wrap: wrap;
+    padding: 6px 0 18px;
+}
+.employee-edit-page > .d-flex:first-child h4 {
+    letter-spacing: -.35px;
+}
+.employee-edit-page > .d-flex:first-child .btn {
+    border-radius: 9px;
+    padding: 9px 14px;
+    font-weight: 600;
+}
+.employee-edit-page .card,
+.employee-edit-page .form-section {
+    background: var(--bs-card-bg, #fff);
+    border: 1px solid var(--bs-border-color, #e5e7eb) !important;
+    border-radius: var(--employee-card-radius);
+    box-shadow: 0 3px 14px rgba(15, 23, 42, .045) !important;
+    overflow: hidden;
+    margin-bottom: 22px !important;
+}
+.employee-edit-page .card-header {
+    padding: 16px 20px !important;
+    border-bottom: 1px solid var(--bs-border-color, #e5e7eb);
+}
+.employee-edit-page .card-header h6 {
+    display: flex;
+    align-items: center;
+    font-size:  .98rem;
+    letter-spacing: -.15px;
+}
+.employee-edit-page .card-body {
+    padding: 21px 20px !important;
+}
+.employee-edit-page .form-section {
+    padding: 20px;
+}
+.employee-edit-page .section-heading {
+    margin: -20px -20px 20px;
+    padding: 16px 20px 13px;
+    border-bottom: 1px solid var(--bs-border-color, #e5e7eb);
+}
+.employee-edit-page .section-heading h5 {
+    font-size: 1rem;
+    font-weight: 700;
+    margin: 0 0 4px;
+}
+.employee-edit-page .section-heading p {
+    margin: 0;
+    font-size: .84rem;
+    color: var(--bs-secondary-color);
+}
+.employee-edit-page .form-label {
+    display: block;
+    margin-bottom: 7px;
+    font-size: .84rem;
+    font-weight: 600;
+}
+.employee-edit-page .form-control,
+.employee-edit-page .form-select {
+    min-height: 42px;
+    border-radius: 8px;
+    border-color: var(--bs-border-color, #dfe3e8);
+    font-size: .9rem;
+    padding: 9px 12px;
+    box-shadow: none;
+    transition: border-color .18s ease, box-shadow .18s ease;
+}
+.employee-edit-page textarea.form-control {
+    min-height: 76px;
+    resize: vertical;
+}
+.employee-edit-page .form-control:focus,
+.employee-edit-page .form-select:focus {
+    border-color: var(--bs-primary);
+    box-shadow: 0 0 0 .2rem rgba(var(--bs-primary-rgb), .12);
+}
+.employee-edit-page .form-control::placeholder {
+    color: var(--bs-secondary-color);
+    opacity: .72;
+}
+.employee-edit-page .form-check {
+    padding: 9px 12px 9px 2rem;
+    border: 1px solid var(--bs-border-color, #e5e7eb);
+    border-radius: 8px;
+    background: var(--bs-tertiary-bg, #f8f9fa);
+}
+.employee-edit-page .form-check-input {
+    margin-top: .2rem;
+}
+.employee-edit-page hr {
+    opacity: .12;
+}
+.employee-edit-page .alert {
+    border-radius: 10px;
+}
+.employee-edit-page img[alt="Current Employee Photo"] {
+    border: 3px solid var(--bs-white, #fff);
+    box-shadow: 0 2px 10px rgba(15, 23, 42, .12);
+}
+.employee-edit-page input[type="file"].form-control {
+    padding: 6px 8px;
+}
+.employee-edit-page .btn {
+    border-radius: 9px;
+    font-weight: 600;
+    transition: transform .15s ease, box-shadow .15s ease;
+}
+.employee-edit-page .btn:hover {
+    transform: translateY(-1px);
+}
+.employee-edit-page .employee-form-actions {
+    position: sticky;
+    bottom: 12px;
+    z-index: 20;
+    padding: 12px 14px;
+    background: var(--bs-body-bg, #fff);
+    border: 1px solid var(--bs-border-color, #e5e7eb);
+    border-radius: 12px;
+    box-shadow: 0 5px 22px rgba(15, 23, 42, .10);
+}
+@media (max-width: 767.98px) {
+    .employee-edit-page .card-body {
+        padding: 16px !important;
+    }
+    .employee-edit-page .form-section {
+        padding: 16px;
+    }
+    .employee-edit-page .section-heading {
+        margin: -16px -16px 16px;
+        padding: 14px 16px 12px;
+    }
+    .employee-edit-page .employee-form-actions {
+        bottom: 8px;
+    }
+    .employee-edit-page .employee-form-actions .btn {
+        flex: 1;
+    }
+}
+</style>
+
+
 @php
     $permanentAddress = $employee->addresses->firstWhere('address_type', 'permanent');
     $presentAddress = $employee->addresses->firstWhere('address_type', 'present');
@@ -13,7 +163,7 @@
 @endphp
 
 
-    <div class="container-fluid">
+    <div class="container-fluid employee-edit-page">
 
         {{-- Page Header --}}
         <div class="d-flex justify-content-between align-items-center mb-4">
@@ -297,7 +447,7 @@
 
                     {{-- Present Address --}}
                     <div class="d-flex justify-content-between align-items-center mb-3">
-                        <h6 class="fw-semibold mb-0">Present Address</h6>
+                        <h6 class="fw-semibold mb-0">Current Address</h6>
 
                         <div class="form-check">
                             <input class="form-check-input" type="checkbox" id="sameAddress">
@@ -644,47 +794,47 @@
 
                     <div class="col-md-4">
                         <label class="form-label">PF Number</label>
-                        <input type="text" name="pf_number" class="form-control"" value="{{ old('pf_number', $office?->pf_number) }}">
+                        <input type="text" name="pf_number" class="form-control" value="{{ old('pf_number', $office?->pf_number) }}">
                     </div>
 
                     <div class="col-md-4">
                         <label class="form-label">UAN Number</label>
-                        <input type="text" name="uan_number" class="form-control"" value="{{ old('uan_number', $office?->uan_number) }}">
+                        <input type="text" name="uan_number" class="form-control" value="{{ old('uan_number', $office?->uan_number) }}">
                     </div>
 
                     <div class="col-md-4">
                         <label class="form-label">ESIC Number</label>
-                        <input type="text" name="esic_number" class="form-control"" value="{{ old('esic_number', $office?->esic_number) }}">
+                        <input type="text" name="esic_number" class="form-control" value="{{ old('esic_number', $office?->esic_number) }}">
                     </div>
 
                     <div class="col-md-4">
                         <label class="form-label">Insurance Policy Number</label>
-                        <input type="text" name="insurance_policy_number" class="form-control"" value="{{ old('insurance_policy_number', $office?->insurance_policy_number) }}">
+                        <input type="text" name="insurance_policy_number" class="form-control" value="{{ old('insurance_policy_number', $office?->insurance_policy_number) }}">
                     </div>
 
                     <div class="col-md-4">
                         <label class="form-label">Insurance Start Date</label>
-                        <input type="date" name="insurance_start_date" class="form-control"" value="{{ old('insurance_start_date', optional($office?->insurance_start_date)->format('Y-m-d')) }}">
+                        <input type="date" name="insurance_start_date" class="form-control" value="{{ old('insurance_start_date', optional($office?->insurance_start_date)->format('Y-m-d')) }}">
                     </div>
 
                     <div class="col-md-4">
                         <label class="form-label">Insurance Expiry Date</label>
-                        <input type="date" name="insurance_expiry_date" class="form-control"" value="{{ old('insurance_expiry_date', optional($office?->insurance_expiry_date)->format('Y-m-d')) }}">
+                        <input type="date" name="insurance_expiry_date" class="form-control" value="{{ old('insurance_expiry_date', optional($office?->insurance_expiry_date)->format('Y-m-d')) }}">
                     </div>
 
                     <div class="col-md-4"><label class="form-label">Document Status</label><div class="form-control bg-light">{{ ucfirst($office?->document_status ?? 'pending') }}</div><small class="text-muted">Managed through document approval.</small></div><div class="col-md-4">
                         <label class="form-label">Resignation Date</label>
-                        <input type="date" name="resignation_date" class="form-control"" value="{{ old('resignation_date', optional($office?->resignation_date)->format('Y-m-d')) }}">
+                        <input type="date" name="resignation_date" class="form-control" value="{{ old('resignation_date', optional($office?->resignation_date)->format('Y-m-d')) }}">
                     </div>
 
                     <div class="col-md-4">
                         <label class="form-label">DRA Registration Date</label>
-                        <input type="date" name="dra_registration_date" class="form-control"" value="{{ old('dra_registration_date', optional($office?->dra_registration_date)->format('Y-m-d')) }}">
+                        <input type="date" name="dra_registration_date" class="form-control" value="{{ old('dra_registration_date', optional($office?->dra_registration_date)->format('Y-m-d')) }}">
                     </div>
 
                     <div class="col-md-4">
                         <label class="form-label">DRA Training Date</label>
-                        <input type="date" name="dra_training_date" class="form-control"" value="{{ old('dra_training_date', optional($office?->dra_training_date)->format('Y-m-d')) }}">
+                        <input type="date" name="dra_training_date" class="form-control" value="{{ old('dra_training_date', optional($office?->dra_training_date)->format('Y-m-d')) }}">
                     </div>
 
                     <div class="col-md-12">
@@ -732,7 +882,7 @@
             </div>
 
             {{-- Form Actions --}}
-            <div class="d-flex justify-content-end gap-2 mb-4">
+            <div class="d-flex justify-content-end gap-2 mb-4 employee-form-actions">
 
                 <a href="{{ route('employees.index') }}" class="btn btn-light border px-4">
                     Cancel

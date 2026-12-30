@@ -4,7 +4,30 @@
 @section('page-heading', strtoupper($type))
 
 @section('content')
-@php $inr = fn ($v) => '₹' . number_format((float) $v, 2); @endphp
+@php
+    $inr = function ($v) {
+        if ($v === null || $v === '') {
+            return '-';
+        }
+
+        $number = number_format((float) $v, 2, '.', '');
+        $parts = explode('.', $number);
+
+        $integer = $parts[0];
+        $decimal = $parts[1];
+
+        if (strlen($integer) > 3) {
+            $lastThree = substr($integer, -3);
+            $remaining = substr($integer, 0, -3);
+
+            $remaining = preg_replace('/\B(?=(\d{2})+(?!\d))/', ',', $remaining);
+
+            $integer = $remaining . ',' . $lastThree;
+        }
+
+        return '₹' . ($number < 0 ? '-' : '') . ltrim($integer, '-') . '.' . $decimal;
+    };
+@endphp
 <div class="container-fluid">
     <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-4">
     <div>
@@ -101,7 +124,13 @@
                                     <td class="text-nowrap">{{ ($f->completed_at ?? $f->due_date)->format('d M Y H:i') }}</td>
                                     <td><span class="badge bg-secondary">{{ $f->ptp_sub_code ?: '-' }}</span></td>
                                     <td>{{ $f->ptpMaster?->remarks ?: (\App\Models\FollowUp::OUTCOMES[$f->outcome] ?? '-') }}</td>
-                                    <td class="text-nowrap">@if($f->promise_date)₹{{ number_format($f->promise_amount, 2) }} on {{ $f->promise_date->format('d M Y') }}@else - @endif</td>
+                                  <td class="text-nowrap">
+    @if($f->promise_date)
+        {{ $inr($f->promise_amount) }} on {{ $f->promise_date->format('d M Y') }}
+    @else
+        -
+    @endif
+</td>
                                     <td>{{ $f->remarks ?: '-' }}</td>
                                     <td class="text-nowrap">{{ $f->employee?->name_as_per_aadhaar ?: '-' }}</td>
                                 </tr>
