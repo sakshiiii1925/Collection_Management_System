@@ -1,9 +1,23 @@
 @extends('layouts.app')
-
 @section('title', 'Collections')
 @section('page-heading', 'Collection')
 
 @section('content')
+@php
+    $money = function ($value) {
+        $formatted = number_format((float) $value, 2, '.', '');
+        [$integer, $decimal] = explode('.', $formatted);
+
+        if (strlen($integer) > 3) {
+            $lastThree = substr($integer, -3);
+            $remaining = substr($integer, 0, -3);
+            $remaining = preg_replace('/\B(?=(\d{2})+(?!\d))/', ',', $remaining);
+            $integer = $remaining . ',' . $lastThree;
+        }
+
+        return '₹' . $integer . '.' . $decimal;
+    };
+@endphp
 <div class="container-fluid">
     @include('collections._tabs')
 
@@ -31,7 +45,7 @@
         <div class="content-card h-100" style="min-height: 115px;">
             <p class="text-muted mb-2">Verified</p>
             <h4 class="text-success mb-0">
-                ₹{{ number_format($totals['verified'], 2) }}
+                {{ $money($totals['verified']) }}
             </h4>
         </div>
     </div>
@@ -41,7 +55,7 @@
         <div class="content-card h-100" style="min-height: 115px;">
             <p class="text-muted mb-2">Awaiting verification</p>
             <h4 class="text-danger mb-0">
-                ₹{{ number_format($totals['pending'], 2) }}
+                {{ $money($totals['pending']) }}
             </h4>
             <small class="text-muted mt-1">
                 {{ $totals['pending_count'] }} receipt(s)
@@ -80,7 +94,7 @@
                         <td class="fw-semibold">{{ $r->receipt_no }}</td>
                         <td>{{ $r->collected_on->format('d M Y') }}</td>
                         <td><a href="{{ route('cases.show', $r->case) }}" class="text-decoration-none">{{ $r->case->case_no }}</a><br><small class="text-muted">{{ $r->case->customer_name }}</small></td>
-                        <td class="text-end">₹{{ number_format($r->amount, 2) }}</td>
+                        <td class="text-end">{{ $money($r->amount) }}</td>
                         <td>{{ \App\Models\CollectionReceipt::MODES[$r->mode] ?? $r->mode }}<br><small class="text-muted">{{ $r->reference_no }}</small></td>
                         <td>{{ $r->collector?->name_as_per_aadhaar ?: '-' }}</td>
                         <td>@include('collections.status-badge', ['status' => $r->status])@if($r->status === 'rejected' && $r->remarks)<br><small class="text-muted">{{ $r->remarks }}</small>@endif</td>

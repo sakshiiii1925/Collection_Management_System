@@ -8,7 +8,6 @@
         <h4 class="fw-bold mb-1">Monthly Allocation</h4>
         <p class="text-muted mb-0">Cases allocated to FOS in a month. Pick year, month and FOS, then download in the Allocation Report (IR) format.</p>
     </div>
-
     <div class="card border-0 shadow-sm mb-3">
         <div class="card-body">
             <form method="GET" action="{{ route('allocations.monthly') }}" class="row g-3 align-items-end">
@@ -32,7 +31,6 @@
             </form>
         </div>
     </div>
-
     <div class="card border-0 shadow-sm">
         <div class="card-header bg-white py-3"><span class="text-muted small">{{ number_format($count) }} allocation(s) in {{ date('F', mktime(0, 0, 0, (int) $month, 1)) }} {{ $year }}</span></div>
         <div class="table-responsive">

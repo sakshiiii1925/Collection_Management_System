@@ -18,7 +18,22 @@
 {{-- STATISTICS + COLLECTION KPIs (live data): one grid, four cards to a row --}}
 <div class="row g-3 mb-4">
     @php
-    $inr = fn ($v) => '₹' . number_format($v, 0);
+  $inr = function ($value) {
+    $value = (float) $value;
+
+    $formatted = number_format($value, 0, '.', '');
+
+    if (strlen($formatted) <= 3) {
+        return '₹' . $formatted;
+    }
+
+    $lastThree = substr($formatted, -3);
+    $remaining = substr($formatted, 0, -3);
+
+    $remaining = preg_replace('/\B(?=(\d{2})+(?!\d))/', ',', $remaining);
+
+    return '₹' . $remaining . ',' . $lastThree;
+};
 
     $kpis = [
         ['Total Employees', $totalEmployees, $activeEmployees . ' active · ' . $inactiveEmployees . ' inactive', 'bi-people-fill', 'blue', null],

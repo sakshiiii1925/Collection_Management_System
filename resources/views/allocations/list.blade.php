@@ -147,7 +147,31 @@
     </tr>
 </thead>
                 <tbody>
-                @php $money = fn ($v) => ($v === null || $v === '') ? '-' : (is_numeric($v) ? number_format((float) $v, 2) : $v); @endphp
+                @php
+    $money = function ($v) {
+        if ($v === null || $v === '') {
+            return '-';
+        }
+
+        if (!is_numeric($v)) {
+            return $v;
+        }
+
+        $formatted = number_format((float) $v, 2, '.', '');
+        [$integer, $decimal] = explode('.', $formatted);
+
+        if (strlen($integer) > 3) {
+            $lastThree = substr($integer, -3);
+            $remaining = substr($integer, 0, -3);
+
+            $remaining = preg_replace('/\B(?=(\d{2})+(?!\d))/', ',', $remaining);
+
+            $integer = $remaining . ',' . $lastThree;
+        }
+
+        return $integer . '.' . $decimal;
+    };
+@endphp
                 @forelse($cases as $c)
                     <tr>
                         <td class="fw-semibold"><a href="{{ route('cases.show', $c) }}" class="text-decoration-none">{{ $c->loan_account_no ?: $c->case_no }}</a></td>

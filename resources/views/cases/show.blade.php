@@ -4,6 +4,25 @@
 @section('page-heading', 'Cases')
 
 @section('content')
+@php
+    $money = function ($value) {
+        if ($value === null || $value === '') {
+            return '₹0.00';
+        }
+
+        $formatted = number_format((float) $value, 2, '.', '');
+        [$integer, $decimal] = explode('.', $formatted);
+
+        if (strlen($integer) > 3) {
+            $lastThree = substr($integer, -3);
+            $remaining = substr($integer, 0, -3);
+            $remaining = preg_replace('/\B(?=(\d{2})+(?!\d))/', ',', $remaining);
+            $integer = $remaining . ',' . $lastThree;
+        }
+
+        return '₹' . $integer . '.' . $decimal;
+    };
+@endphp
 <div class="container-fluid">
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
         <div>
@@ -27,10 +46,10 @@
     @include('partials.flash')
 
     <div class="row g-3 mb-3">
-        <div class="col-md-3"><div class="content-card"><p class="text-muted mb-1">Total Due Amount</p><h4 class="fw-bold mb-0">₹{{ number_format($case->outstanding_amount, 2) }}</h4></div></div>
-        <div class="col-md-3"><div class="content-card"><p class="text-muted mb-1">Collected (verified)</p><h4 class="fw-bold mb-0 text-success">₹{{ number_format($collected, 2) }}</h4></div></div>
-        <div class="col-md-3"><div class="content-card"><p class="text-muted mb-1">Balance</p><h4 class="fw-bold mb-0">₹{{ number_format($balance, 2) }}</h4></div></div>
-        <div class="col-md-3"><div class="content-card"><p class="text-muted mb-1">EMI</p><h4 class="fw-bold mb-0">{{ $case->emi_amount ? '₹' . number_format($case->emi_amount, 2) : '-' }}</h4></div></div>
+        <div class="col-md-3"><div class="content-card"><p class="text-muted mb-1">Total Due Amount</p><h4 class="fw-bold mb-0">{{ $money($case->outstanding_amount) }}</h4></div></div>
+        <div class="col-md-3"><div class="content-card"><p class="text-muted mb-1">Collected (verified)</p><h4 class="fw-bold mb-0 text-success">{{ $money($collected) }}</h4></div></div>
+        <div class="col-md-3"><div class="content-card"><p class="text-muted mb-1">Balance</p><h4 class="fw-bold mb-0">{{ $money($balance) }}</h4></div></div>
+        <div class="col-md-3"><div class="content-card"><p class="text-muted mb-1">EMI</p><h4 class="fw-bold mb-0">{{ $case->emi_amount ? $money($case->emi_amount) : '-' }}</h4></div></div>
     </div>
 
     <div class="row g-3">
@@ -113,7 +132,7 @@
                                     <span class="badge bg-secondary">Cancelled</span>
                                 @endif
                                 @if($f->promise_date)
-                                    <span class="small">· promised ₹{{ number_format($f->promise_amount, 2) }} on {{ $f->promise_date->format('d M Y') }}</span>
+                                    <span class="small">· promised {{ $money($f->promise_amount) }} on {{ $f->promise_date->format('d M Y') }}</span>
                                 @endif
                                 <div class="small text-muted">{{ $f->employee?->name_as_per_aadhaar ?: 'Unassigned' }}@if($f->remarks) · {{ $f->remarks }}@endif</div>
                             </div>
@@ -145,7 +164,7 @@
                 @forelse($case->receipts as $r)
                     <div class="d-flex justify-content-between align-items-center border-bottom py-2">
                         <div>
-                            <strong>{{ $r->receipt_no }}</strong> · ₹{{ number_format($r->amount, 2) }}
+                            <strong>{{ $r->receipt_no }}</strong> · {{ $money($r->amount) }}
                             <span class="text-muted small">{{ \App\Models\CollectionReceipt::MODES[$r->mode] ?? $r->mode }} · {{ $r->collected_on->format('d M Y') }} · {{ $r->collector?->name_as_per_aadhaar ?: '-' }}</span>
                         </div>
                         @include('collections.status-badge', ['status' => $r->status])
