@@ -4,7 +4,21 @@
 @section('page-heading', 'Product-wise Collection')
 
 @section('content')
-@php $inr = fn ($v) => '₹' . number_format((float) $v, 0); @endphp
+@php
+    $inr = function ($value) {
+        $value = number_format((float) $value, 2, '.', '');
+        [$integer, $decimal] = explode('.', $value);
+
+        if (strlen($integer) > 3) {
+            $lastThree = substr($integer, -3);
+            $remaining = substr($integer, 0, -3);
+            $remaining = preg_replace('/\B(?=(\d{2})+(?!\d))/', ',', $remaining);
+            $integer = $remaining . ',' . $lastThree;
+        }
+
+        return '₹' . $integer . '.' . $decimal;
+    };
+@endphp
 <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-4">
     <div>
         <h2 class="page-title">Product-wise Collection</h2>

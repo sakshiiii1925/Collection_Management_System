@@ -4,6 +4,22 @@
 @section('title', 'FOS Dashboard')
 
 @section('content')
+
+@php
+    $inr = function ($value) {
+        $value = number_format((float) $value, 2, '.', '');
+        [$integer, $decimal] = explode('.', $value);
+
+        if (strlen($integer) > 3) {
+            $lastThree = substr($integer, -3);
+            $remaining = substr($integer, 0, -3);
+            $remaining = preg_replace('/\B(?=(\d{2})+(?!\d))/', ',', $remaining);
+            $integer = $remaining . ',' . $lastThree;
+        }
+
+        return '₹' . $integer . '.' . $decimal;
+    };
+@endphp
 <div class="mb-4">
     <h2 class="page-title">FOS Dashboard</h2>
     <p class="page-subtitle mb-0">Manage field visits, customer meetings, field collection and expenses.</p>
@@ -62,7 +78,7 @@
             <div class="d-flex justify-content-between">
                 <div>
                     <p class="text-muted mb-2">Today's Collection</p>
-                    <h3 class="fw-bold mb-1">₹ —</h3>
+                    <h3 class="fw-bold mb-1">{{ $inr($stats['todayCollected'] ?? 0) }}</h3>
                     <small class="text-muted">Collected today</small>
                 </div>
                 <div class="stat-icon green">

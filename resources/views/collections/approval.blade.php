@@ -4,6 +4,21 @@
 @section('page-heading', 'Collection')
 
 @section('content')
+@php
+    $inr = function ($value) {
+        $value = number_format((float) $value, 2, '.', '');
+        [$integer, $decimal] = explode('.', $value);
+
+        if (strlen($integer) > 3) {
+            $lastThree = substr($integer, -3);
+            $remaining = substr($integer, 0, -3);
+            $remaining = preg_replace('/\B(?=(\d{2})+(?!\d))/', ',', $remaining);
+            $integer = $remaining . ',' . $lastThree;
+        }
+
+        return '₹' . $integer . '.' . $decimal;
+    };
+@endphp
 <div class="container-fluid">
     <div class="cx-head d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
         <div>
@@ -44,7 +59,10 @@
                                         <span class="cx-who"><span class="av">{{ strtoupper(mb_substr($v, 0, 1)) }}</span>{{ $v }}</span>
                                     @elseif($label === 'Loan No' && $v)
                                         <a href="{{ route('collections.approval.show', $row['id']) }}" class="text-decoration-none" title="Open approval page">{{ $v }}</a>
-                                    @elseif($v === null || $v === '') - @elseif($money){{ number_format((float) $v, 2) }}@else{{ $v }}@endif
+                                    @elseif($v === null || $v === '') -
+@elseif($money){{ $inr($v) }}
+@else{{ $v }}
+@endif
                                 </td>
                             @endforeach
                         </tr>

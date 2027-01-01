@@ -5,7 +5,20 @@
 
 @section('content')
 @php
-    $inr = fn ($v) => '₹' . number_format((float) $v, 0);
+    $inr = function ($value) {
+        $value = number_format((float) $value, 2, '.', '');
+        [$integer, $decimal] = explode('.', $value);
+
+        if (strlen($integer) > 3) {
+            $lastThree = substr($integer, -3);
+            $remaining = substr($integer, 0, -3);
+            $remaining = preg_replace('/\B(?=(\d{2})+(?!\d))/', ',', $remaining);
+            $integer = $remaining . ',' . $lastThree;
+        }
+
+        return '₹' . $integer . '.' . $decimal;
+    };
+
     $user = auth()->user();
     $can = fn ($p) => $user->can($p);
 @endphp
@@ -215,7 +228,7 @@
                     @if($last)
                         <span class="badge bg-secondary">{{ $last->ptp_sub_code ?: (\App\Models\FollowUp::OUTCOMES[$last->outcome] ?? '') }}</span>
                         {{ ($last->completed_at ?? $last->due_date)->format('d M') }}
-                        @if($last->promise_date) · ₹{{ number_format($last->promise_amount, 0) }} by {{ $last->promise_date->format('d M') }}@endif
+                        @if($last->promise_date) · {{ $inr($last->promise_amount) }} by {{ $last->promise_date->format('d M') }}@endif
                         <div class="text-muted">{{ $last->ptpMaster?->remarks }}{{ $last->remarks ? ' · ' . \Illuminate\Support\Str::limit($last->remarks, 60) : '' }}</div>
                     @else <span class="text-muted">No feedback yet</span> @endif
                 </td>

@@ -57,7 +57,6 @@ class RoleDashboardController extends Controller
         $outstanding = (float) (clone $active)->sum('outstanding_amount');
         $monthCollected = (float) (clone $receipts)->verified()->whereDate('collected_on', '>=', $monthStart)->sum('amount');
         $todayCollected = (float) (clone $receipts)->verified()->whereDate('collected_on', today())->sum('amount');
-
         $stats = [
             'activeCases' => $activeCount,
             'totalCases' => (clone $cases)->count(),
@@ -447,4 +446,43 @@ class RoleDashboardController extends Controller
                 ->orderBy('name_as_per_aadhaar')->get(['id', 'employee_id', 'name_as_per_aadhaar']),
         };
     }
+    public function tcoPerformance(Request $request)
+{
+    $user = $request->user();
+
+    abort_unless(
+        $user->hasAnyRole(['TCO Manager', 'Super Admin', 'HR Executive', 'Manager']),
+        403
+    );
+
+    $isAdmin = $user->hasAnyRole([
+        'Super Admin',
+        'HR Executive',
+        'Manager'
+    ]);
+
+    $person = null;
+
+    if (! $isAdmin) {
+        $person = Employee::where('user_id', $user->id)->first();
+    }
+
+    $everything = $isAdmin;
+    $nobody = ! $isAdmin && ! $person;
+
+    $monthStart = now()->startOfMonth()->toDateString();
+
+    $members = $this->memberStats(
+        'tco-manager',
+        $person,
+        $everything,
+        $nobody,
+        $monthStart
+    );
+
+    return view('dashboard.tco-performance', [
+        'members' => $members,
+        'everything' => $everything,
+    ]);
+}
 }

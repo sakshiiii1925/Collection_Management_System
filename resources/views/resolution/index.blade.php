@@ -5,9 +5,27 @@
 @php
     $cols = ['flow' => 'Flow', 'stable' => 'Stable', 'normal' => 'Normal', 'rollback' => 'Rollback', 'resolution' => 'Resolution', 'total' => 'Total'];
     $kinds = ['pos' => 'POS', 'pct' => '%', 'nos' => 'Nos'];
-    $fmt = fn ($k, $v) => $k === 'pct' ? number_format($v, 2) : number_format($v);
-@endphp
 
+    $inr = function ($value) {
+        $value = number_format((float) $value, 2, '.', '');
+        [$integer, $decimal] = explode('.', $value);
+
+        if (strlen($integer) > 3) {
+            $lastThree = substr($integer, -3);
+            $remaining = substr($integer, 0, -3);
+            $remaining = preg_replace('/\B(?=(\d{2})+(?!\d))/', ',', $remaining);
+            $integer = $remaining . ',' . $lastThree;
+        }
+
+        return '₹' . $integer . '.' . $decimal;
+    };
+
+    $fmt = fn ($k, $v) => match ($k) {
+        'pos' => $inr($v),
+        'pct' => number_format($v, 2),
+        default => number_format($v),
+    };
+@endphp
 @section('content')
 <div class="container-fluid">
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
@@ -86,7 +104,7 @@
                 @forelse($details as $d)
                     <tr>
                         <td>{{ $d['fos'] }}</td><td>{{ $d['finance'] }}</td><td>{{ $d['product'] }}</td><td>{{ $d['allocation'] }}</td><td>{{ $d['label'] }}</td>
-                        <td class="text-end">{{ number_format($d['nos']['total']) }}</td><td class="text-end">{{ number_format($d['pos']['total']) }}</td>
+                        <td class="text-end">{{ number_format($d['nos']['total']) }}</td><td class="text-end">{{ $inr($d['pos']['total']) }}</td>
                         <td class="text-end">{{ number_format($d['pct']['stable'], 2) }}</td><td class="text-end">{{ number_format($d['pct']['rollback'], 2) }}</td>
                         <td class="text-end">{{ number_format($d['pct']['normal'], 2) }}</td><td class="text-end">{{ number_format($d['pct']['flow'], 2) }}</td>
                         <td class="text-end fw-semibold">{{ number_format($d['pct']['resolution'], 2) }}</td>

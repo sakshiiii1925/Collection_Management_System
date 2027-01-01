@@ -4,6 +4,21 @@
 @section('page-heading', 'Collection')
 
 @section('content')
+@php
+   $inr = function ($value) {
+    $value = number_format((float) $value, 2, '.', '');
+    [$integer, $decimal] = explode('.', $value);
+
+    if (strlen($integer) > 3) {
+        $lastThree = substr($integer, -3);
+        $remaining = substr($integer, 0, -3);
+        $remaining = preg_replace('/\B(?=(\d{2})+(?!\d))/', ',', $remaining);
+        $integer = $remaining . ',' . $lastThree;
+    }
+
+    return '₹' . $integer . '.' . $decimal;
+};
+@endphp
 <div class="container-fluid">
 
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
@@ -21,10 +36,33 @@
 
     @include('collections._list-filters', ['action' => 'collections.pending'])
 
-    <div class="row g-3 mb-3">
-        <div class="col-6 col-md-3"><div class="cx-stat"><span class="ic bg-warning-subtle text-warning"><i class="bi bi-hourglass-split"></i></span><div><p class="lbl">Receipts pending</p><p class="val">{{ number_format($count) }}</p></div></div></div>
-        <div class="col-6 col-md-3"><div class="cx-stat"><span class="ic bg-success-subtle text-success"><i class="bi bi-currency-rupee"></i></span><div><p class="lbl">Pending amount</p><p class="val">₹{{ number_format($total, 2) }}</p></div></div></div>
+   <div class="row g-3 mb-3 align-items-stretch">
+
+    <div class="col-12 col-md-6">
+        <div class="cx-stat h-100 d-flex align-items-center">
+            <span class="ic bg-warning-subtle text-warning">
+                <i class="bi bi-hourglass-split"></i>
+            </span>
+            <div>
+                <p class="lbl">Receipts Pending</p>
+                <p class="val">{{ number_format($count, 0, '.', ',') }}</p>
+            </div>
+        </div>
     </div>
+
+    <div class="col-12 col-md-6">
+        <div class="cx-stat h-100 d-flex align-items-center">
+            <span class="ic bg-success-subtle text-success">
+                <i class="bi bi-currency-rupee"></i>
+            </span>
+            <div>
+                <p class="lbl">Pending Amount</p>
+                <p class="val">{{ $inr($total) }}</p>
+            </div>
+        </div>
+    </div>
+
+</div>
 
     <div class="card cx-table-card">
         @php $moneyCols = ['Paid Amount', 'Total EMI', 'CBC', 'LPP', 'Other Amount', 'FC Amount', 'Settl. Amount', 'Re-Enter Amount', 'Loan Pos']; @endphp
@@ -43,7 +81,7 @@
                                 @elseif($label === 'Approval')<span class="cx-pill wait"><i class="bi bi-hourglass-split"></i>{{ $v }}</span>
                                 @elseif($label === 'Loan Bucket' && $v !== null && $v !== '')<span class="cx-bkt">{{ $v }}</span>
                                 @elseif($v === null || $v === '') -
-                                @elseif(in_array($label, $moneyCols, true)){{ number_format((float) $v, 2) }}
+                                @elseif(in_array($label, $moneyCols, true)){{ $inr($v) }}
                                 @else{{ $v }}@endif
                             </td>
                         @endforeach
